@@ -87,14 +87,14 @@ export async function mount(host) {
     return;
   }
   const rows = await loadSnapshotRows(period.id);
-  // 直近1カ月の新台（島図の入替履歴から導入日を出す）。台別データの期間より後に入った台は、
+  // 直近1カ月の新台（新台タブが取っている当店の機種一覧の差分から出す）。台別データの期間より後に入った台は、
   // 表の数字がまだ前の機種のものなので新台の印を付けず、台数だけ知らせる。
   // 期間の途中で入った台は、数字に前の機種の日が混ざるので「期間途中」と添える。
-  const introMap = await loadIntroDates().catch(() => new Map());
+  const intro = await loadIntroDates(rows).catch(() => ({ ownFound: true, byDai: new Map(), unmatched: [] }));
   const pStart = period.start_date || "", pEnd = period.end_date || "";
   let afterPeriod = 0;
   const introOf = new Map();
-  for (const [dai, ymd] of introMap) {
+  for (const [dai, ymd] of intro.byDai) {
     const days = dayCount(ymd);
     if (days > NEW_DAYS) continue;
     if (pEnd && ymd > pEnd) { afterPeriod++; continue; }
@@ -131,6 +131,12 @@ export async function mount(host) {
   if (afterPeriod) host.appendChild(el("div", { class: "hint an-new-note", text:
     `直近1カ月に入れた台のうち ${afterPeriod}台は、台別データの期間（〜${pEnd.slice(5).replace("-", "/")}）より後に入ったので、` +
     "この表の数字はまだ前の機種のものです（新台の印は付けていません）。新しい台別データを取り込むと出ます。" }));
+
+  // 新台の出どころが無い／名前が当たらなかったときは黙らずに知らせる（印が無い理由が分からないと、また「おかしい」になる）
+  if (!intro.ownFound) host.appendChild(el("div", { class: "hint an-new-note", text:
+    "新台の印は、新台タブの「店舗の設定」にＴＯＨＯ池袋店が入っていると出ます（当店の機種一覧の変化から新台を見つけるため）。" }));
+  else if (intro.unmatched.length) host.appendChild(el("div", { class: "hint an-new-note", text:
+    `新台タブで当店の新台と出た機種のうち、この表に見当たらないもの（台別データの期間より後に入ったか、機種名の書き方が違う）：${intro.unmatched.join("・")}` }));
 
   const tableHost = el("div", { style: "overflow-x:auto" });
   host.appendChild(tableHost);
