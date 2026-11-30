@@ -35,7 +35,7 @@ export function recentNewModels(snaps, today = new Date()) {
     const ymd = upd && upd > e.prev_date && upd <= e.date ? upd : e.date;
     const days = dayCount(ymd, today);
     if (days > NEW_DAYS) continue;
-    for (const m of e.new) out.push({ name: m.name, ymd, days });
+    for (const m of e.new) out.push({ name: m.name, type: m.type || "", ymd, days });
   }
   return out;
 }
@@ -51,7 +51,13 @@ export function sameKey(x, y) {
   if (x === y) return true;
   const [a, b] = x.length <= y.length ? [x, y] : [y, x];
   // 短い方が短すぎると「北斗」が全部の北斗シリーズに当たるので、5文字以上かつ長い方の6割以上のときだけ
-  return a.length >= 5 && a.length >= b.length * 0.6 && b.includes(a);
+  if (a.length < 5 || a.length < b.length * 0.6) return false;
+  const i = b.indexOf(a);
+  if (i < 0) return false;
+  // 含んだ先のすぐ後ろ（前）が数字なら続編・別作品（「ゴジラ対エヴァンゲリオン」と「…2」）。当てない。
+  // 2026-11-30、前からある「Lｺﾞｼﾞﾗ対ｴｳﾞｧﾝｹﾞﾘｵﾝjA」が、機種DBの通称「ゴジラ対エヴァンゲリオン」経由で
+  // 新台「Ｌパチスロ ゴジラ対エヴァンゲリオン ２」に当たり、新台と出てしまった
+  return !/\d/.test(b[i + a.length] || "") && !/\d/.test(b[i - 1] || "");
 }
 async function storeKeys(model) {
   const keys = new Set([matchKey(model)]);
@@ -73,10 +79,16 @@ export async function loadIntroDates(rows, today = new Date()) {
   const byDai = new Map(), hit = new Set();
   if (!news.length) return { ownFound: true, byDai, unmatched: [] };
   const models = [...new Set(rows.map((r) => r.model_name).filter(Boolean))];
+  // スロットかパチンコか（区分の設定 ptype S/P）。同じ作品名のパチンコとスロットを取り違えないように使う
+  const ptypeById = new Map(state.sections.map((s) => [s.id, s.ptype]));
+  const ptypeOf = new Map(rows.map((r) => [r.model_name, ptypeById.get(r.section_id) || ""]));
+  const dmmPtype = (t) => (t.includes("スロ") ? "S" : t.includes("パチンコ") ? "P" : "");
   const match = (mKeys) => {
     for (const n of news) {
-      const k = dmmKey(n.name);
+      const k = dmmKey(n.name), nt = dmmPtype(n.type);
       models.forEach((m, i) => {
+        const mt = ptypeOf.get(m);
+        if (nt && mt && nt !== mt) return;
         if (!mKeys[i].some((x) => sameKey(k, x))) return;
         hit.add(n.name);
         for (const r of rows) if (r.model_name === m && !byDai.has(r.dai_no)) byDai.set(r.dai_no, n.ymd);
