@@ -5,7 +5,7 @@
 import { repo } from "../../core/repo.js";
 import { state } from "../../core/state.js";
 import { round1 } from "../simulator/economics.js";
-import { fromSavedTable } from "./tableSource.js";
+import { fromSavedTable, isUsableSpec } from "./tableSource.js";
 
 const AT_HINT = /ジャグラー|ハナビ|クレア|ゲッターマウス|パルサー|バーサス|ドンちゃん|ハッピー|マイジャグ|ファンキー|ゴーゴー|ミスター|沖ドキ|ディスクアップ|アイムジャグ|ジャグ/;
 export const guessType = (m) => (AT_HINT.test(String(m).normalize("NFKC")) ? "Aタイプ" : "AT機");
@@ -23,7 +23,8 @@ async function findOne(model, type) {
  * @returns {{targets: string[], file: string[], left: string[]}}
  */
 export async function autoFillModels(models, onProgress = () => {}) {
-  const specs = await repo.select("model_spec", {});
+  // 機種DB・Webから入った古い値は「登録なし」と見て、出玉率表から入れ直す
+  const specs = (await repo.select("model_spec", {})).filter(isUsableSpec);
   const registered = new Set(specs.filter((s) => s.payout_rate != null).map((s) => s.model_name));
   const targets = [...new Set(models.filter(Boolean))].filter((m) => !registered.has(m));
   const out = { targets, file: [], left: [] };

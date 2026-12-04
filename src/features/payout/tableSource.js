@@ -49,6 +49,15 @@ function scoreKeys(keys, entryKeys) {
   return best;
 }
 
+// 出玉率は出玉率表（Excel）と手入力だけを使う。以前に機種DB・Webから入れた値（source が db / web）は
+// 別の機種の値が混ざっていることがあったので、残っていても読まない（シミュレーター・出玉率タブ・自動補完とも）。
+// 消すのは表を当てたとき（purgeDbWeb）。読まないことと消すことを分けておくのは、消すのが通信で失敗しても
+// 古い値が使われないようにするため。
+export const isUsableSpec = (s) => s.source !== "db" && s.source !== "web";
+export async function purgeDbWeb() {
+  for (const source of ["db", "web"]) await repo.remove("model_spec", { source }).catch(() => { /* 読まないので残っても害は無い */ });
+}
+
 export async function loadTable() {
   return (await repo.select("app_setting", { eq: { store_id: state.storeId, key: KEY } }))[0]?.value || null;
 }
@@ -112,6 +121,7 @@ async function applyMatches(matched, file) {
     }
   }
   for (let i = 0; i < rows.length; i += 200) await repo.upsert("model_spec", rows.slice(i, i + 200), { onConflict: ["model_name", "setting"] });
+  await purgeDbWeb();
   return rows.length / 6;
 }
 

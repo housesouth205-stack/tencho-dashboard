@@ -8,17 +8,13 @@ import { loadCurrentPeriod, loadSnapshotRows } from "../snapshotData.js";
 import { buildMinSetting, MIN_CHOICES } from "../simulator/minSetting.js";
 import { guessType } from "./autofill.js";
 import { rateKeyOfDai } from "../../core/daiSection.js";
-import { loadTable, importPayoutTable } from "./tableSource.js";
+import { loadTable, importPayoutTable, isUsableSpec } from "./tableSource.js";
 import { linkSupported, linkedFile } from "../../core/linkedFile.js";
 // 出玉率表の「参照するファイル」。キーと選択画面の名前は以前のまま（覚えているファイルを失わないため）
 const { pickAndLink, readLinked, unlink } = linkedFile("payoutTable", { pickerId: "payout-table", description: "出玉率表（Excel・CSV）", csv: true });
 
-const SRC_LABEL = {
-  manual: "手動", "dmm-per6": "Web実測", "dmm-range": "Web推定",
-  "db-per6": "機種DB", "db-range": "機種DB推定", default: "未登録",
-  // 保存済みの由来（model_spec.source）。島図取込の自動補完で入ったものを「手動」と見せないため
-  db: "機種DB", web: "Web", file: "出玉率表",
-};
+// 出玉率の由来（model_spec.source）。出玉率表から入ったものを「手動」と見せないため
+const SRC_LABEL = { manual: "手動", file: "出玉率表", default: "未登録" };
 let filterText = "", onlyUnreg = false;
 
 export async function mount(host) {
@@ -37,9 +33,10 @@ export async function mount(host) {
   const snap = useIsland
     ? Object.entries(islandModels).map(([dai, model]) => ({ dai_no: Number(dai), model_name: model, section_label: secByKey.get(rateKeyOfDai(Number(dai)))?.label }))
     : await loadSnapshotRows(period.id);
-  const specs = await repo.select("model_spec", {});
+  // 機種DB・Webから入った古い値は読まない。その機種は「未登録」と出て、出玉率表から入れ直される
+  const specs = (await repo.select("model_spec", {})).filter(isUsableSpec);
   const specMap = new Map();
-  const specSrc = new Map(specs.filter((x) => ["db", "web", "file"].includes(x.source)).map((x) => [x.model_name, x.source]));
+  const specSrc = new Map(specs.filter((x) => x.source === "file").map((x) => [x.model_name, x.source]));
   // 出玉率表から入れた機種は、どの表のどの機種名に当てたかを残しておく（状態列のカーソルで見える）
   const specUrl = new Map(specs.filter((x) => x.source_url).map((x) => [x.model_name, x.source_url]));
   for (const s of specs) { const a = specMap.get(s.model_name) || new Array(6).fill(null); if (s.setting >= 1 && s.setting <= 6) a[s.setting - 1] = round1(s.payout_rate); specMap.set(s.model_name, a); }
@@ -193,17 +190,17 @@ export async function mount(host) {
       const specsOut = [], types = {}, mins = { ...minSaved };
       for (const r of rows) {
         types[r.model] = r.type; mins[r.model] = r.min;
-        const s0 = String(r.source);
-        // 由来を残す。機種DB由来は出典URLも一緒に保存しておくと、後から根拠を辿れる。
-        const src = s0.startsWith("db") ? "db" : s0.startsWith("dmm") || s0 === "web" ? "web" : s0 === "file" ? "file" : "manual";
+        // 未登録の機種（タイプの標準値で仮に出しているだけ）は書かない。以前は保存のたびに標準値を
+        // 「手動」として書いていたため、出玉率表に後から足した機種が「登録済み」とみなされて入らなかった
+        if (!r.registered) continue;
+        const src = r.source === "file" ? "file" : "manual";
         for (let s = 0; s < 6; s++) {
-          specsOut.push({ model_name: r.model, setting: s + 1, payout_rate: round1(r.payout[s]), source: src, source_url: src === "db" || src === "file" ? r.sourceUrl || null : null });
+          specsOut.push({ model_name: r.model, setting: s + 1, payout_rate: round1(r.payout[s]), source: src, source_url: src === "file" ? r.sourceUrl || null : null });
         }
       }
       for (let i = 0; i < specsOut.length; i += 200) await repo.upsert("model_spec", specsOut.slice(i, i + 200), { onConflict: ["model_name", "setting"] });
       await repo.upsert("app_setting", { store_id: state.storeId, key: "settei_types", value: types }, { onConflict: ["store_id", "key"] });
       await repo.upsert("app_setting", { store_id: state.storeId, key: "settei_min", value: mins }, { onConflict: ["store_id", "key"] });
-      rows.forEach((r) => { if (!r.registered) { r.registered = true; r.source = "manual"; } });
       setSaveState("saved"); toast("出玉率を保存しました", "ok"); updateReg(); draw();
     } catch (e) { errorToast(e); }
   }
@@ -240,7 +237,7 @@ async function tableCard() {
   const status = el("div", { class: "col", style: "gap:4px" });
   const btns = el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px" });
   const body = el("div", {}, [
-    el("div", { text: "店長が作った出玉率表（機種名＋設定1〜6）。機種DB・Webより優先します。島図の入替で入った機種も、まずこの表から埋めます。" }),
+    el("div", { text: "店長が作った出玉率表（機種名＋設定1〜6）。出玉率はすべてこの表から入れます（機種DB・Webからは取りません）。島図の入替で入った機種も、この表から埋めます。" }),
     status, btns,
   ]);
   // 閉じていても今の様子が分かるよう、見出しの横に一言出す
