@@ -15,6 +15,7 @@ import { toast, errorToast, setSaveState } from "../../core/errors.js";
 import { loadCurrentPeriod, loadSnapshotRows } from "../snapshotData.js";
 import { dbCandidates, matchKey, scoreOf } from "./localdb.js";
 import { fmt1 } from "../simulator/economics.js";
+import { aliasEntry } from "./aliases.js";
 
 const KEY = "payout_table";
 // これ以上なら聞かずに当てる。表の名前は通称なので機種DBより揺れが小さく、
@@ -101,6 +102,12 @@ export async function matchTable(models, entries) {
       .filter((c) => c.score > 0.35)
       .sort((a, b) => b.score - a.score)
       .slice(0, 5);
+    // 対応表で指定がある機種は、名前の似方に関係なくその行を使う
+    const alias = aliasEntry(m.model, entries);
+    if (alias) {
+      out.push({ ...m, cands: [{ entry: alias, score: 1 }, ...cands.filter((c) => c.entry !== alias)].slice(0, 5), pick: 0 });
+      continue;
+    }
     // 完全一致でないときは、2番手と差がはっきりあるときだけ自動で当てる（似た名前の機種が並ぶため）
     const [c0, c1] = cands;
     const sure = c0 && (c0.score >= 0.999 || (c0.score >= TABLE_AUTO_SCORE && (!c1 || c0.score - c1.score >= 0.1)));
