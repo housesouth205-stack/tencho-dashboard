@@ -16,6 +16,7 @@ import { floorsOf } from "../../util/floors.js";
 import { mountZoomBar } from "../../util/pinchZoom.js";
 import { printContent, fitToPages } from "../../print/printService.js";
 import { sectionColor } from "../../util/colors.js";
+import { isUsableSpec } from "../payout/tableSource.js";
 
 const TROPHY = { 2: "🥉", 3: "🥈", 4: "🥇", 5: "🦒", 6: "🌈" }; // 5=キリン柄(サミー基準)
 const AT_HINT = /ジャグラー|ハナビ|クレア|ゲッターマウス|パルサー|バーサス|ドンちゃん|ハッピー|マイジャグ|ファンキー|ゴーゴー|ミスター|沖ドキ|ディスクアップ|ニューアイム|アイムジャグ|ジャグ/;
@@ -146,7 +147,8 @@ export async function mount(host) {
 
     const period = await loadCurrentPeriod();
     const snap = period ? await loadSnapshotRows(period.id) : [];
-    const specs = await repo.select("model_spec", {});
+    // 機種DB・Webから入った古い値は使わない（出玉率は出玉率表と手入力だけ）
+    const specs = (await repo.select("model_spec", {})).filter(isUsableSpec);
     const specMap = new Map();
     for (const s of specs) { const a = specMap.get(s.model_name) || new Array(6).fill(null); if (s.setting >= 1 && s.setting <= 6) a[s.setting - 1] = round1(s.payout_rate); specMap.set(s.model_name, a); }
     const typeSetting = (await repo.select("app_setting", { eq: { store_id: state.storeId, key: "settei_types" } }))[0]?.value || {};
