@@ -123,6 +123,7 @@ export async function planAutoBar(onDone) {
       : l.status === "nochange" ? `${hm(l.checkedAt || l.at)} 確認・変更なし`
       : l.status === "prompt" || l.status === "denied" ? "読む許可が切れています。「許可して取り込む」を押してください"
       : l.status === "missing" ? "ファイルが見つかりません。移動・名前変更したなら選び直してください"
+      : l.status === "slow" ? "ファイルを開けませんでした（共有フォルダのPCの電源・ネットワークを確認してください）"
       : l.status === "empty" ? "読めた行がありませんでした（月計画表の形が変わっていないか確認してください）"
       : `取り込めませんでした：${l.message || ""}`;
     const bad = l && !["ok", "nochange"].includes(l.status);

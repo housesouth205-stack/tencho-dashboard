@@ -61,10 +61,22 @@ export function linkedFile(KEY, { pickerId = KEY, description = "Excel", csv = f
   /**
    * 覚えているファイルの状態。
    * @param interactive true のときだけ許可を求める（ボタンを押した流れの中でしか求められない）
-   * @returns {{state: "none"|"denied"|"prompt"|"missing"|"ok", name?: string, file?: File}}
+   * @returns {{state: "none"|"denied"|"prompt"|"missing"|"slow"|"ok", name?: string, file?: File}}
    */
-  async function readLinked({ interactive = false } = {}) {
+  async function readLinked({ interactive = false, timeoutMs = 8000 } = {}) {
+    // ファイルが共有フォルダ（\\PC名\…）にあって、そのPCが落ちている・ネットワークが切れていると、
+    // 開こうとしたまま何十秒も返ってこない。待たされた画面は表まで描けず真っ白に見えた（2026-12 出玉率タブ）。
+    // 決まった時間で打ち切って「slow」を返し、画面のほうで理由を出す。
+    // ボタンで許可を求める流れ（interactive）は人が応答するまで待つので打ち切らない。
+    // 打ち切ったときに出すファイル名。手がかりの読み出し自体が止まっていても返せるよう、読めた時点で控える
+    const seen = {};
+    const work = readNow({ interactive, seen });
+    if (interactive || !timeoutMs) return work;
+    return Promise.race([work, new Promise((res) => setTimeout(() => res({ state: "slow", name: seen.name }), timeoutMs))]);
+  }
+  async function readNow({ interactive, seen }) {
     const rec = await getLinked();
+    seen.name = rec?.name;
     if (!rec?.handle) return { state: "none" };
     const h = rec.handle;
     let perm = await h.queryPermission({ mode: "read" }).catch(() => "denied");
