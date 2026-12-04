@@ -85,7 +85,10 @@ export async function mount(host) {
   const listFrom = useIsland
     ? `機種の一覧は島図（${islandMeta.effectiveFrom || "日付不明"}から・${Object.keys(islandModels).length}台）の機種名です。島図を取り込むと入れ替わり、新しく入った機種は自動で埋めます。`
     : `機種の一覧は台別データ（${period.label || ""}）の機種名です。島図を取り込むと島図の機種に切り替わります。`;
-  host.appendChild(await tableCard());
+  // 出玉率表の枠は、参照ファイルの確認を待たずに後から差し込む。確認が長引くと
+  // 下の表まで描けず、タブが真っ白に見えた（共有フォルダのPCが落ちているときなど）
+  const cardSlot = host.appendChild(el("div"));
+  tableCard().then((c) => cardSlot.replaceWith(c)).catch((e) => { cardSlot.remove(); errorToast(e); });
   host.appendChild(foldBox("howto", "出玉率の埋め方", null, el("div", { class: "col", style: "gap:6px" }, [
     el("div", { html:
       "ここで入れた出玉率を、シミュレーターがそのまま使います。入れ方は2つです。" }),
@@ -274,11 +277,12 @@ async function tableCard() {
     return card;
   }
   const changed = link.state === "ok" && (!saved || saved.file !== link.file.name || (link.file.lastModified || 0) > (saved.lastModified || 0));
-  linkLine.textContent = `参照するファイル：${link.name}` + ({
+  linkLine.textContent = `参照するファイル：${link.name || "（名前を読めませんでした）"}` + ({
     ok: `（更新 ${ymdhm(link.file?.lastModified)}${changed ? "・まだ反映していない更新があります" : "・反映済み"}）`,
     prompt: "（ブラウザを開き直したので、読む許可がいります。「今すぐ読み込む」を押してください）",
     denied: "（読む許可がありません。「今すぐ読み込む」で許可してください）",
     missing: "（ファイルが見つかりません。移動・名前変更したなら選び直してください）",
+    slow: "（ファイルを開けません。置き場所が共有フォルダなら、そのPCの電源とネットワークを確認してください）",
   }[link.state] || "");
   // 手を動かしてほしいときは、閉じていても開いて見せる
   const needs = changed || link.state !== "ok";
