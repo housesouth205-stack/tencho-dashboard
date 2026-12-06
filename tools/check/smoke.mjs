@@ -40,7 +40,7 @@ const exe = fs.existsSync("/opt/pw-browsers") && (() => {
 })();
 const browser = await chromium.launch({ args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
 
-const TABS = ["yojitsu", "simulator", "analysis", "payout", "shindai", "expense", "prize", "import", "settings"];
+const TABS = ["yojitsu", "simulator", "analysis", "payout", "shindai", "expense", "mitsumori", "prize", "import", "settings"];
 const fails = [];
 async function run(label, width, seed) {
   const page = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage();

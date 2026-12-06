@@ -305,3 +305,20 @@ table.grid.an-table td.an-new-days { color: var(--new); font-weight: 700; }
 .pa-bar { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 8px 12px; margin-bottom: 12px; }
 .pa-bar .pa-file { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pa-bar .pa-seg { display: inline-flex; gap: 4px; }
+
+/* 見積タブ。入力欄は幅に合わせて並べ、スマホでは1列にする */
+.mq-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px 16px; }
+.mq-field .hint { margin-top: 3px; }
+.mq-check { display: flex; align-items: center; gap: 6px; padding: 6px 0; font-size: var(--fs-body); }
+/* 仮置きの決めごとは、見積書から分かる数字と見分けられるよう枠を分ける */
+.mq-rules { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.mq-rules-head { display: flex; gap: 4px 12px; flex-wrap: wrap; align-items: baseline; margin-bottom: 8px; }
+.mq-table td .hint { font-size: var(--fs-note); }
+.mq-table tr.mq-zero td { color: var(--fg-dim); }
+.mq-table tr.mq-sum td { background: var(--panel-3); }
+.mq-table tr.mq-sum.tot td { font-weight: 700; border-top: 2px solid #c9d2df; }
+.mq-table input.mq-num { width: 110px; text-align: right; }
+.mq-pick-sel select { min-width: 320px; }
+.mq-prices td { padding: 4px 6px; }
+/* スマホの内訳は3列だけなので、品目名を折り返して画面幅に収める（横スクロールさせない） */
+.table-wrap > table.grid.mq-fit { min-width: 0; }

@@ -202,6 +202,12 @@ Edit ツール（一致しなければ失敗する）を優先し、スクリプ
 - **達成率を出すときは分母に注意。** 実績20日ぶんを計画31日ぶんで割ると未達に見える。
   実績のある日の計画（`planElapsed` / `pe`）と比べる
 
+### 見積 `src/features/mitsumori/`
+
+- 試作Excel（見積計算ツール）の画面版。単価表は `app_setting.mitsumori_prices` に丸ごと保存、無ければ `defaults.js`
+- **運送費の境目（11台以上で55,000）と値引率3.9%は推測の仮置き。** 画面にもそう書いてある。確かな値に見えるように書き換えない
+- 過去の見積の数字（`PAST_QUOTES`）は見積書から写したもの。普段と違う見積は `adjust` に理由ごと書く（ずれを黙って合わせない）
+
 ### 増台計画（削除済み）
 
 使わなくなったのでタブとコード（`src/features/capex/`）を消した。保存していた
@@ -251,7 +257,7 @@ CIは無い。コミット前に必ず通す:
 sh tools/check/run.sh
 ```
 
-中身は4つ。どれかが落ちたらコミットしない。
+中身は5つ。どれかが落ちたらコミットしない。
 
 1. `node --check`（構文）
 2. `tools/check/imports.mjs` — import した名前が相手に export されているか、どこからも読まれないファイルが無いか。
@@ -259,6 +265,7 @@ sh tools/check/run.sh
 3. 機種DBのテスト（`pachislot-db/scripts/test_extract.py`・`test_merge.py`）
 4. `tools/check/smoke.mjs` — Supabaseの代わりにブラウザ内保存で動かし、全タブを「空／仮データ × PC幅／スマホ幅」で
    描画して、エラー・空の画面・横はみ出しが無いことを見る
+5. `tools/check/mitsumori.mjs` — 見積タブの計算を過去の北電子の見積（スマートユニット7件・HC-BOX5件）と照合する
 
 **画面を変えたら、その操作そのものもChromiumで動かして確かめる**（smoke は開くだけ）。Playwrightは
 `npm root -g` の下、Chromiumは `/opt/pw-browsers/` にある（版は環境で変わるので smoke.mjs の探し方に倣う）。
