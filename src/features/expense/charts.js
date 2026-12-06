@@ -221,3 +221,53 @@ function wrap(title, svg, legend, note) {
   box.appendChild(l);
   return box;
 }
+
+// 年度を重ねた棒（横軸＝4月〜3月、色＝年度）。「今年度の同じ月は前年・前々年より上か下か」を見る。
+// 月ごとに並べた推移だと、季節の山（年末・GW）と伸びの区別がつかないため、同じ月どうしを隣に置く。
+// 今年度だけ主色、前年度は前年の参考色（グレー）、それより前は薄いグレーにして、見る順番をはっきりさせる。
+const FY_COLORS = ["#dde1e8", "#c3c8d2", "#8a91a3"]; // 古い順。最後が前年度
+export function yearOverlay(rows, key, { title, narrow, unitNote = "単位: 千円" } = {}) {
+  syncChrome();
+  const primary = cssVar("--primary", "#2f6fde");
+  // 年度ごとに 4月=0 … 3月=11 の位置へ置く。資料の無い月は入れない（0の棒を描かない）
+  const byFy = new Map();
+  for (const r of rows) {
+    const v = r[key];
+    if (v == null) continue;
+    const [y, m] = String(r.ym).split("-").map(Number);
+    const fy = m >= 4 ? y : y - 1;
+    if (!byFy.has(fy)) byFy.set(fy, new Array(12).fill(null));
+    byFy.get(fy)[(m + 8) % 12] = v;
+  }
+  // 棒が細くなりすぎないよう、PCは4年度、スマホは3年度まで（1か月の中に4本並ぶのが限度）
+  const fys = [...byFy.keys()].sort((a, b) => a - b).slice(narrow ? -3 : -4);
+  const { w, padL, padR, f } = sizing(narrow);
+  const h = narrow ? 200 : 260, padT = 14, padB = 22 * f;
+  const iw = w - padL - padR, ih = h - padT - padB;
+  const vals = fys.flatMap((fy) => byFy.get(fy)).filter((v) => v != null);
+  const sc = niceScale(Math.min(0, ...vals), Math.max(1, ...vals));
+  const span = sc.hi - sc.lo || 1;
+  const y = (v) => padT + ih - (ih * (v - sc.lo)) / span;
+  const slot = iw / 12;
+  const gap = 1.5, bw = Math.max(2, (slot * 0.8) / Math.max(1, fys.length) - gap);
+  const colorOf = (i) => (i === fys.length - 1 ? primary : FY_COLORS[FY_COLORS.length - (fys.length - 1 - i)] || FY_COLORS[0]);
+
+  const svg = s("svg", { viewBox: `0 0 ${w} ${h}`, width: "100%", style: "max-width:100%" });
+  grid(svg, padL, iw, y, sc.ticks, (v) => kf(v), f);
+  if (sc.lo < 0) svg.appendChild(s("line", { x1: padL, y1: y(0), x2: padL + iw, y2: y(0), stroke: C.zero, "stroke-width": "1.2" }));
+  const months = [4, 5, 6, 7, 8, 9, 10, 11, 12, 1, 2, 3];
+  months.forEach((mo, mi) => {
+    const x0 = padL + slot * mi + slot * 0.1;
+    fys.forEach((fy, i) => {
+      const v = byFy.get(fy)[mi];
+      if (v == null) return;
+      const top = Math.min(y(v), y(0)), hh = Math.max(1, Math.abs(y(v) - y(0)));
+      svg.appendChild(s("rect", { x: x0 + i * (bw + gap), y: top, width: bw, height: hh, rx: 2, fill: colorOf(i) },
+        s("title", {}, `令和${fy - 2018}年度 ${mo}月｜${kf(v)}千円`)));
+    });
+    svg.appendChild(s("text", { x: padL + slot * (mi + 0.5), y: h - 6, "text-anchor": "middle", "font-size": 9.5 * f, fill: C.dim }, narrow ? String(mo) : mo + "月"));
+  });
+  const legend = fys.map((fy, i) => [`令和${fy - 2018}年度`, colorOf(i)]);
+  // スマホは目盛りに「月」を付けると隣とくっついて読めないので、数字だけにして単位側に書く
+  return wrap(title, svg, legend, narrow ? unitNote + "・横軸は月" : unitNote);
+}

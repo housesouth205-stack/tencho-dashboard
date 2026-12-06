@@ -4,7 +4,8 @@ import { el, clear } from "../../util/dom.js";
 import { repo } from "../../core/repo.js";
 import { state } from "../../core/state.js";
 import { waMonthLabel as monthLabel } from "../../util/dates.js";
-import { stackedSga, kiguVsOp, k, kf } from "./charts.js";
+import { stackedSga, kiguVsOp, yearOverlay, k, kf } from "./charts.js";
+import { compareCard } from "./compare.js";
 import { loadMeetings, renderMeeting } from "./meeting.js";
 
 const narrow = () => window.matchMedia("(max-width: 700px)").matches;
@@ -29,6 +30,7 @@ const ITEM = [
 ];
 
 let range = "12"; // "12" = 直近12か月 / "all" = 全期間
+let overlayKey = "sales"; // 年度を重ねたグラフで見ている項目
 
 let selYm = null; // 表示中の会議サマリーの月度
 // 会議サマリーを取り込んだら、その月を開いて見せる（前に見ていた月のままだと入ったか分からない）
@@ -46,14 +48,19 @@ export async function mount(host) {
   host.appendChild(bar);
   const meetHost = el("div", { class: "col" });
   host.appendChild(meetHost);
+  // 昨対比・過去対比は会議サマリーと同じ月を見る（選ぶ場所を1つにして、表どうしの月がずれないように）
+  const cmpHost = el("div", { class: "col" });
+  host.appendChild(cmpHost);
+  const drawCompare = () => { clear(cmpHost); cmpHost.appendChild(compareCard(meetings, selYm, { narrow: narrow() })); };
   let meetings = [];
   try { meetings = await loadMeetings(); } catch { meetings = []; }
   if (meetings.length) {
     if (!meetings.some((m) => m.ym === selYm)) selYm = meetings[0].ym;
-    const sel = el("select", { class: "inp", style: "width:auto", onchange: (e) => { selYm = e.target.value; renderMeeting(meetHost, meetings.find((m) => m.ym === selYm)); } },
+    const sel = el("select", { class: "inp", style: "width:auto", onchange: (e) => { selYm = e.target.value; renderMeeting(meetHost, meetings.find((m) => m.ym === selYm)); drawCompare(); } },
       meetings.map((m) => el("option", { value: m.ym, text: `令和${Number(m.ym.slice(0, 4)) - 2018}年${Number(m.ym.slice(5, 7))}月度`, selected: m.ym === selYm ? "selected" : null })));
     bar.append(el("label", { class: "lbl", style: "margin:0", text: "会議サマリー" }), sel);
     renderMeeting(meetHost, meetings.find((m) => m.ym === selYm));
+    drawCompare();
   } else {
     meetHost.appendChild(el("div", { class: "placeholder" }, [
       el("div", { text: "月次会議サマリー（Excel）をまだ取り込んでいません。" }),
@@ -107,11 +114,36 @@ export async function mount(host) {
     body.appendChild(kpiCard(rows));
     body.appendChild(stackedSga(items, { title: "一般管理費の中身（下から 地代家賃・人件費・入替代・その他）", narrow: nw }));
     body.appendChild(kiguVsOp(items, { title: "入替代と営業利益", narrow: nw }));
+    body.appendChild(overlayCard(rows, nw));
     body.appendChild(findings(shown));
     body.appendChild(varianceTable(shown));
     body.appendChild(monthTable(items));
   }
   render();
+}
+
+// 年度を重ねた棒。期間の切替（直近12か月／全期間）には従わず、いつも全期間から作る
+// （前年・前々年と比べるのが目的なので、12か月に絞ると比べる相手が消える）
+const OVERLAY = [
+  ["sales", "総売上高"], ["gross", "売上総利益"], ["op", "営業利益"], ["sga", "一般管理費"], ["kigu", "入替代（消耗器具費）"],
+];
+function overlayCard(rows, nw) {
+  const box = el("div", { class: "col", style: "gap:8px" });
+  const bar = el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center" });
+  const chart = el("div", { class: "col" });
+  const draw = () => {
+    clear(bar); clear(chart);
+    bar.appendChild(el("label", { class: "lbl", style: "margin:0", text: "年度を重ねて比べる" }));
+    for (const [key, label] of OVERLAY) {
+      bar.appendChild(el("button", { class: "btn sm " + (overlayKey === key ? "on" : "ghost"), text: label,
+        onclick: () => { overlayKey = key; draw(); } }));
+    }
+    const label = OVERLAY.find(([key]) => key === overlayKey)[1];
+    chart.appendChild(yearOverlay(rows, overlayKey, { title: `${label}（横軸は4月〜3月、色は年度。資料の無い月は棒なし）`, narrow: nw }));
+  };
+  draw();
+  box.append(bar, chart);
+  return box;
 }
 
 // 月の並びを作る。資料の無い月は row=null のまま残して、抜けを抜けとして見せる。
