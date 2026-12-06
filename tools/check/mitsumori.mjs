@@ -7,6 +7,7 @@
 //   node tools/check/mitsumori.mjs
 import { DEFAULT_ITEMS, DEFAULT_RULES, PAST_QUOTES, PAST_HCBOX } from "../../src/features/mitsumori/defaults.js";
 import { recheckPast, recheckHcbox, median, calcSlot, calcPicked } from "../../src/features/mitsumori/calc.js";
+import { QUOTES, QUOTE_CATS, verifyQuote } from "../../src/features/mitsumori/quotes.js";
 
 const fails = [];
 const yen = (v) => Math.round(v).toLocaleString("ja-JP");
@@ -38,6 +39,19 @@ expectEq("7台の運送費", calcSlot({ n: 7, ...DEFAULT_RULES }, DEFAULT_ITEMS)
 const p = calcPicked([{ id: "V46", qty: 1 }, { id: "V64", qty: 1 }], DEFAULT_ITEMS, 10);
 expectEq("品目から計算の合計", p.total, 30000 + 3000 + 93500);
 
+// 見積一覧: 見積書に書かれた数字どうし（明細−値引＝税抜、×10%＝消費税、＋消費税＝税込）が合うか。
+// 合わないものは画面で「要確認」と出すが、ここで落とすのは写し間違いを見つけるため
+for (const q of QUOTES) for (const e of verifyQuote(q)) fails.push(`見積一覧 ${q.date} ${q.title}: ${e}`);
+const ids = new Set(QUOTES.map((q) => q.id));
+if (ids.size !== QUOTES.length) fails.push("見積一覧の id が重複しています");
+for (const q of QUOTES) {
+  if (!QUOTE_CATS.includes(q.cat)) fails.push(`見積一覧 ${q.id}: 区分「${q.cat}」が QUOTE_CATS に無い`);
+  if (q.dup && !ids.has(q.dup)) fails.push(`見積一覧 ${q.id}: dup の相手 ${q.dup} が無い`);
+}
+// スマートユニットは見積計算の過去見積（PAST_QUOTES）と同じ小計のはず（2か所に写したので食い違いを見る）
+for (const p of PAST_QUOTES) if (!QUOTES.some((q) => q.cat === "スマートユニット" && q.qty === p.n && q.parts[0][1] === p.sub && q.disc === p.disc)) fails.push(`見積一覧に ${p.label} が無い（小計・値引が一致する行が無い）`);
+console.log(`見積一覧 ${QUOTES.length}件の検算`);
+
 for (const f of fails) console.log("エラー " + f);
-console.log(`見積計算の照合（過去の見積 ${PAST_QUOTES.length}件＋HC-BOX ${PAST_HCBOX.length}件）: エラー ${fails.length}件`);
+console.log(`見積計算の照合（過去の見積 ${PAST_QUOTES.length}件＋HC-BOX ${PAST_HCBOX.length}件、見積一覧 ${QUOTES.length}件）: エラー ${fails.length}件`);
 process.exit(fails.length ? 1 : 0);

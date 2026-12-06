@@ -13,8 +13,9 @@ import { toast, errorToast, setSaveState } from "../../core/errors.js";
 import { DEFAULT_ITEMS, DEFAULT_RULES, SLOT_IDS, PAST_QUOTES, PAST_HCBOX, ISLAND_REF } from "./defaults.js";
 import { calcSlot, calcPicked, recheckPast, recheckHcbox, median, indexItems } from "./calc.js";
 import { loadPrices, savePrices } from "./data.js";
+import { QUOTES, QUOTE_CATS, QUOTES_LEFT_OUT, verifyQuote, perUnit } from "./quotes.js";
 
-const MODES = [["slot", "スマスロ増台"], ["pick", "品目から計算"], ["prices", "単価表"], ["check", "過去見積との照合"]];
+const MODES = [["slot", "スマスロ増台"], ["list", "見積一覧"], ["pick", "品目から計算"], ["prices", "単価表"], ["check", "過去見積との照合"]];
 let mode = "slot";
 let book = null;      // { items, rules, savedAt } 画面で編集中のもの
 let dirty = false;    // 単価表・決めごとに未保存の変更がある
@@ -22,6 +23,10 @@ let dirty = false;    // 単価表・決めごとに未保存の変更がある
 const slotIn = { n: 13, remove: "", hc: "", buyback: "", rateChange: false, extra: 0, discountPct: null, shipThreshold: null, taxRate: null };
 let pickLines = [{ id: "", qty: 1, price: "" }];
 let priceFilter = { cat: "", q: "" };
+// 見積一覧で選んだ見積（まとめて足す）と、割る台数（空欄＝選んだ遊技台の見積の台数）
+const listSel = new Set();
+let listCat = "";
+let listDiv = "";
 
 // 単価表を直したまま閉じると消えるので、未保存の変更があるときは閉じる前に確認する
 window.addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
@@ -47,6 +52,7 @@ export async function mount(host) {
   host.appendChild(body);
   if (mode === "slot") renderSlot(body, () => mount(host));
   else if (mode === "pick") renderPick(body);
+  else if (mode === "list") renderList(body);
   else if (mode === "prices") renderPrices(body, () => mount(host));
   else renderCheck(body);
 }
@@ -351,4 +357,134 @@ function renderCheck(host) {
     ]))),
   ])));
   host.appendChild(el("div", { class: "hint", text: "2025/12以降のHC-BOXの見積は 1個17,600円（本体15,000＋ハーネス1,300×2）＋運送3,000 で、値引なし" }));
+}
+
+// ---------------------------------------------------------------- 見積一覧
+// 過去の見積を区分ごとに並べ、1台（1個・1脚）あたりを出す。選んだ見積を足して、増台1台あたりの総額も見る。
+function renderList(host) {
+  const sp = window.matchMedia("(max-width: 700px)").matches;
+  const checked = QUOTES.map((q) => ({ q, errs: verifyQuote(q), pu: perUnit(q) }));
+  const bad = checked.filter((c) => c.errs.length);
+  const withIssues = checked.filter((c) => c.q.issues?.length);
+  host.appendChild(el("div", { class: "hint", style: "margin:-6px 0 10px", text:
+    `デスクトップの見積書（${QUOTES.length}件）の金額。明細−値引＝税抜、税抜×10%＝消費税、税抜＋消費税＝税込 を1件ずつ検算して、` +
+    (bad.length ? `${bad.length}件が合わない（赤）。` : "全件合っている。") + `食い違い・注意のある見積は ${withIssues.length}件（黄の印）` }));
+
+  // ---- 要点：区分ごとの最新の1単位あたり。「スマートユニットは1台いくら」を最初に答える
+  const latest = QUOTE_CATS.map((cat) => {
+    const list = checked.filter((c) => c.q.cat === cat && !c.q.dup).sort((a, b) => (a.q.date < b.q.date ? 1 : -1));
+    const priced = list.filter((c) => c.pu && c.pu.total != null);
+    const vals = priced.map((c) => c.pu.total);
+    return { cat, n: list.length, last: list[0], lastPriced: priced[0], min: vals.length ? Math.min(...vals) : null, max: vals.length ? Math.max(...vals) : null };
+  });
+  host.appendChild(el("h2", { text: "区分ごとの1台あたり（税込）" }));
+  host.appendChild(el("div", { class: "card table-wrap", style: "padding:0;margin-bottom:6px" }, el("table", { class: "grid mq-table" + (sp ? " mq-fit" : "") }, [
+    el("thead", {}, el("tr", {}, (sp ? ["区分", "最新の1台あたり", "過去の幅"] : ["区分", "件数", "最新の見積", "最新の1台あたり", "何あたり", "過去の幅"]).map((h, i) => el("th", { class: i === 0 || (!sp && (i === 2 || i === 4)) ? "txt" : "", text: h })))),
+    el("tbody", {}, latest.map((r) => {
+      const lp = r.lastPriced;
+      const range = r.min == null ? "—" : r.min === r.max ? yen(r.min) : `${yen(r.min)}〜${yen(r.max)}`;
+      const lastTxt = lp ? yen(lp.pu.total) : "—";
+      return el("tr", {}, sp ? [
+        el("td", { class: "txt", style: "white-space:normal" }, [r.cat, el("div", { class: "hint", text: lp ? `${lp.q.date}・${lp.q.per}` : `${r.n}件（台数で割れない見積）` })]),
+        el("td", { text: lastTxt }), el("td", { style: "white-space:normal", text: range }),
+      ] : [
+        el("td", { class: "txt", text: r.cat }), el("td", { text: num(r.n) }),
+        el("td", { class: "txt", text: lp ? `${lp.q.date} ${lp.q.title}` : r.last ? `${r.last.q.date} ${r.last.q.title}` : "—" }),
+        el("td", { text: lastTxt }), el("td", { class: "txt", text: lp ? lp.q.per : "台数で割れない見積" }), el("td", { text: range }),
+      ]);
+    })),
+  ])));
+  host.appendChild(el("div", { class: "hint", style: "margin-bottom:16px", text: "再発行・セット見積（同じ内容がほかにあるもの）は数えない。スマートユニットは本体だけの見積も含むので、過去の幅の下限は工事込みの金額ではない" }));
+
+  // ---- 選んだ見積の合計
+  const sumBox = el("div");
+  // 割る台数の欄は作り直さず使い回す（打つたびに作り直すとカーソルが外れる）
+  const divInput = numInput(listDiv, (v) => { listDiv = v; drawSum(); }, { min: 1, class: "mq-num" });
+  const drawSum = () => {
+    const typing = document.activeElement === divInput;
+    clear(sumBox);
+    const sel = checked.filter((c) => listSel.has(c.q.id));
+    const pay = sel.filter((c) => !c.q.receive), back = sel.filter((c) => c.q.receive);
+    const s = (arr, k) => arr.reduce((t, c) => t + (c.q[k] || 0), 0);
+    const noTax = pay.filter((c) => c.q.total == null);
+    const payTotal = s(pay, "total"), backTotal = s(back, "total");
+    const net = payTotal - backTotal;
+    // 割る台数の既定は、選んだ見積のうち遊技台の台数（増台・島工事）の最大
+    const slotQty = Math.max(0, ...sel.filter((c) => /遊技台|増台/.test(c.q.per || "")).map((c) => c.q.qty));
+    const div = Number(listDiv) || slotQty || null;
+    const kpi = (label, value, cmps, color) => el("div", { class: "card kpi" }, [
+      el("div", { class: "kpi-lbl", text: label }), el("div", { class: "kpi-num", style: color ? `color:${color}` : "", text: value }), el("div", { class: "kpi-cmp" }, cmps.filter(Boolean)),
+    ]);
+    sumBox.appendChild(el("div", { class: "kpis", style: "margin-bottom:8px" }, [
+      kpi(`選んだ見積の支払（税込）`, sel.length ? yen(payTotal) : "—", [el("span", {}, [`${pay.length}件`, noTax.length ? `（税の記載が無い${noTax.length}件は入っていない）` : ""])], "var(--primary)"),
+      kpi("買取を引いた実質（税込）", sel.length ? yen(net) : "—", [back.length ? el("span", {}, ["買取 ", el("b", { text: yen(backTotal) })]) : el("span", { text: "買取の見積は選んでいない" })]),
+      kpi("1台あたり（税込）", div && sel.length ? yen(net / div) : "—", [el("span", { class: "mq-div" }, ["÷ ",
+        (divInput.placeholder = slotQty ? String(slotQty) : "台数", divInput), " 台", slotQty && !listDiv ? "（選んだ増台・島工事の台数）" : ""])]),
+    ]));
+    sumBox.appendChild(el("div", { class: "row", style: "gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px" }, [
+      el("span", { class: "hint", text: sel.length ? `選択中: ${sel.map((c) => `${c.q.date.slice(0, 7)} ${c.q.title.slice(0, 18)}`).join("／")}` : "下の一覧で見積を選ぶと、まとめた金額と1台あたりが出る（例: 島工事＋スマートユニット＋HC-BOX）" }),
+      sel.length ? el("button", { class: "btn sm", text: "選択を外す", onclick: () => { listSel.clear(); listDiv = ""; divInput.value = ""; redrawAll(); } }) : null,
+    ]));
+    if (typing) divInput.focus();
+  };
+
+  // ---- 一覧
+  const tableHost = el("div");
+  const drawTable = () => {
+    clear(tableHost);
+    const list = checked.filter((c) => !listCat || c.q.cat === listCat).sort((a, b) => (a.q.cat === b.q.cat ? (a.q.date < b.q.date ? 1 : -1) : QUOTE_CATS.indexOf(a.q.cat) - QUOTE_CATS.indexOf(b.q.cat)));
+    const check = (c) => c.q.dup ? el("span", { class: "hint", title: "同じ内容の見積がほかにあるので選べない（二重に足さないため）", text: "重複" })
+      : el("input", { type: "checkbox", checked: listSel.has(c.q.id) ? "" : null, onchange: (e) => { if (e.target.checked) listSel.add(c.q.id); else listSel.delete(c.q.id); drawSum(); } });
+    const verdict = (c) => c.errs.length ? el("span", { class: "rate bad", title: c.errs.join("\n"), text: "合わない" })
+      : c.q.total == null ? el("span", { class: "rate none", text: "税の記載なし" }) : el("span", { class: "rate ok", text: "一致" });
+    const issues = (c) => c.q.issues?.length ? el("div", { class: "mq-issues" }, c.q.issues.map((t) => el("div", {}, [el("span", { class: "rate warn", text: "!" }), " " + t]))) : null;
+    const money = (v, recv) => (v == null ? "—" : (recv ? "▲" : "") + yen(v));
+    if (sp) {
+      tableHost.appendChild(el("div", { class: "col", style: "gap:8px" }, list.map((c) => el("label", { class: "card mq-qcard" }, [
+        el("div", { class: "row", style: "gap:8px;align-items:flex-start" }, [check(c), el("div", { class: "grow" }, [
+          el("div", { class: "hint", text: `${c.q.date}・${c.q.cat}・${c.q.vendor}` }),
+          el("div", { style: "font-weight:700", text: c.q.title }),
+          el("div", { class: "mq-qnums" }, [
+            el("span", {}, ["税込 ", el("b", { text: money(c.q.total, c.q.receive) })]),
+            el("span", {}, ["税抜 ", money(c.q.net, c.q.receive)]),
+            c.pu ? el("span", {}, [`${c.q.per} `, el("b", { text: c.pu.total != null ? yen(c.pu.total) : yen(c.pu.net) + "（税抜）" })]) : null,
+            verdict(c),
+          ]),
+          issues(c),
+        ])]),
+      ]))));
+    } else {
+      tableHost.appendChild(el("div", { class: "card table-wrap", style: "padding:0" }, el("table", { class: "grid mq-table mq-quotes" }, [
+        el("thead", {}, el("tr", {}, ["", "日付", "区分", "業者", "内容", "値引", "税抜", "税込", "数量", "1台あたり（税込）", "検算"].map((h, i) => el("th", { class: [1, 2, 3, 4].includes(i) ? "txt" : "", text: h })))),
+        el("tbody", {}, list.map((c) => el("tr", { class: c.q.dup ? "mq-zero" : "" }, [
+          el("td", {}, check(c)),
+          el("td", { class: "txt", text: c.q.date }), el("td", { class: "txt", text: c.q.cat }), el("td", { class: "txt", text: c.q.vendor.replace(/株式会社|合同会社/g, "").trim() }),
+          el("td", { class: "txt mq-qtitle" }, [c.q.title, el("div", { class: "hint", text: c.q.src }), issues(c)]),
+          el("td", { text: c.q.disc ? yen(-c.q.disc) : "" }), el("td", { text: money(c.q.net, c.q.receive) }), el("td", { text: money(c.q.total, c.q.receive) }),
+          el("td", { text: c.q.qty ? `${num(c.q.qty)}` : "" }),
+          el("td", {}, c.pu ? [c.pu.total != null ? yen(c.pu.total) : `${yen(c.pu.net)}（税抜）`, el("div", { class: "hint", text: c.q.per })] : el("span", { class: "hint", text: "一式" })),
+          el("td", {}, verdict(c)),
+        ]))),
+      ])));
+    }
+  };
+  const catBar = el("div", { class: "row", style: "gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 8px" });
+  const drawCats = () => {
+    clear(catBar);
+    for (const [c, label] of [["", "すべて"], ...QUOTE_CATS.map((x) => [x, x])]) {
+      const n = c ? QUOTES.filter((q) => q.cat === c).length : QUOTES.length;
+      catBar.appendChild(el("button", { class: "btn sm" + (listCat === c ? " on" : ""), text: `${label}（${n}）`, onclick: () => { listCat = c; drawCats(); drawTable(); } }));
+    }
+  };
+  const redrawAll = () => { drawSum(); drawCats(); drawTable(); };
+  host.appendChild(el("h2", { text: "まとめて見る" }));
+  host.appendChild(sumBox);
+  host.appendChild(el("h2", { text: "見積の一覧" }));
+  host.appendChild(catBar);
+  host.appendChild(tableHost);
+  host.appendChild(el("div", { class: "hint", style: "margin-top:10px" }, [
+    el("div", { text: "金額は見積書のまま（交渉前の見積も含む）。1台あたりは税込÷数量。旧ユニット買取は受け取る額（▲）で、まとめたときは支払から引く。" }),
+    el("div", { text: "一覧に入れていないもの: " + QUOTES_LEFT_OUT.join("／") }),
+  ]));
+  redrawAll();
 }

@@ -322,3 +322,13 @@ table.grid.an-table td.an-new-days { color: var(--new); font-weight: 700; }
 .mq-prices td { padding: 4px 6px; }
 /* スマホの内訳は3列だけなので、品目名を折り返して画面幅に収める（横スクロールさせない） */
 .table-wrap > table.grid.mq-fit { min-width: 0; }
+/* 見積一覧。食い違いの注記は内容の下に小さく積む（列を増やすと表が横に伸びすぎる） */
+.mq-quotes td.mq-qtitle { white-space: normal; min-width: 280px; max-width: 460px; }
+.mq-issues { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-note); color: var(--fg-dim); }
+.mq-issues .rate { padding: 0 6px; }
+.mq-qcard { display: block; padding: 10px 12px; cursor: pointer; }
+.mq-qnums { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin-top: 4px; }
+.mq-div { display: inline-flex; align-items: center; gap: 4px; }
+.mq-div input.mq-num { width: 80px; }
+.mq-quotes td:nth-child(2), .mq-quotes td:nth-child(3) { white-space: nowrap; }
+.mq-issues .rate { min-width: 0; }
