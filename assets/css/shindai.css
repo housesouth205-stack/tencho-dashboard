@@ -104,3 +104,5 @@
 .sd-health { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: baseline; font-size: var(--fs-note); color: var(--fg-dim); margin: -4px 0 10px; }
 .sd-health.bad { display: block; color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad); border-radius: 8px; padding: 8px 12px; font-weight: 700; }
 .sd-health.bad .hint { font-weight: 400; margin-top: 4px; }
+.sd-warn { flex-basis: 100%; color: var(--warn-fg); background: var(--warn-bg); border: 1px solid var(--warn); border-radius: 8px; padding: 8px 12px; font-weight: 700; margin-top: 4px; }
+.sd-warn .hint { font-weight: 400; margin-top: 4px; }

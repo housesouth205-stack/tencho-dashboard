@@ -49,6 +49,12 @@ export async function loadCalendar() {
   return rows[0]?.value || { machines: [] };
 }
 
+// 取得のたびに Edge Function が残す読み取りの確かめ（警告・失敗）。{ at, shops: { key: {day, ok, warnings, error, ...} } }
+export async function loadCheck() {
+  const rows = await repo.select("app_setting", { eq: { store_id: state.storeId, key: "shindai_check" } });
+  return rows[0]?.value || { shops: {} };
+}
+
 export const saveCalendar = (value) =>
   repo.upsert("app_setting", { store_id: state.storeId, key: "shindai_calendar", value }, { onConflict: ["store_id", "key"] });
 
