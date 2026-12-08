@@ -21,12 +21,31 @@ function agg(machines) {
 }
 
 const rstr = (rates) => Object.keys(rates).join("・");
+const nameKey = (s) => String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+
+// 機種IDが変わっても同じ機種名なら同じ機種として比べる。
+// DMMは機種ページの無い機種をリンク無し（名前だけ）で載せ、後から機種ページができるとIDが付く。
+// 取得側はリンク無しを「name:機種名」で記録するので、IDが付いた週に IDで突き合わせると「全撤去＋新台」に見えてしまう。
+// 片方にしか無いIDどうしで名前が一致するものだけ寄せる（両方にあるIDは触らない）
+function linkByName(curA, prevA) {
+  const prevOnly = new Map();
+  for (const [mid, p] of Object.entries(prevA)) if (!curA[mid]) prevOnly.set(nameKey(p.name), mid);
+  for (const [mid, c] of Object.entries(curA)) {
+    if (prevA[mid]) continue;
+    const pm = prevOnly.get(nameKey(c.name));
+    if (!pm || curA[pm]) continue;
+    prevA[mid] = prevA[pm];
+    delete prevA[pm];
+    prevOnly.delete(nameKey(c.name));
+  }
+}
 
 export function compute(cur, prev) {
   const curM = cur?.machines || {};
   const prevM = prev?.machines || {};
   const hasBaseline = Object.keys(prevM).length > 0;
   const curA = agg(curM), prevA = agg(prevM);
+  linkByName(curA, prevA);
   const added = [], up = [], moved = [], removed = [];
 
   if (hasBaseline) {

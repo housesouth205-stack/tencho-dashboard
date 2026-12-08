@@ -4,7 +4,7 @@
 import { el, clear } from "../../util/dom.js";
 import { toast, errorToast } from "../../core/errors.js";
 import { compute, shopHistory, allHistory, baseline, MODES } from "./diff.js";
-import { callFetch, loadShops, saveShops, removeShop, loadSnapshots, loadCalendar } from "./data.js";
+import { callFetch, loadShops, saveShops, removeShop, loadSnapshots, loadCalendar, loadCheck } from "./data.js";
 import { importLocalFolder } from "./importLocal.js";
 
 const SUBS = [["all", "全店舗の新台"], ["shop", "店舗別"], ["cal", "新台カレンダー"], ["settings", "店舗の設定"]];
@@ -44,7 +44,7 @@ export async function mount(host) {
     bar.appendChild(el("div", { class: "grow" }));
     bar.appendChild(el("span", { class: "hint", text: "最終取得 " + fmtTs(lastFetched()) }));
     const btn = el("button", { class: "btn sm primary", text: "今すぐ更新", onclick: async () => {
-      btn.disabled = true; btn.textContent = "取得中…（30秒ほど）";
+      btn.disabled = true; btn.textContent = "取得中…（1分ほど）";
       try {
         const r = await callFetch({ action: "refresh" });
         const ng = (r.results || []).filter((x) => !x.ok);
@@ -64,13 +64,14 @@ export async function mount(host) {
 }
 
 async function reload() {
-  const [shops, byShop, calendar] = await Promise.all([loadShops(), loadSnapshots(), loadCalendar()]);
+  // 確かめの記録は無くても画面は出す（古いEdge Functionのままだと作られない）
+  const [shops, byShop, calendar, check] = await Promise.all([loadShops(), loadSnapshots(), loadCalendar(), loadCheck().catch(() => ({ shops: {} }))]);
   const names = new Map(shops.map((s) => [s.key, s.name || s.key]));
   for (const [k, arr] of byShop) if (!names.has(k) && arr.length) names.set(k, arr[arr.length - 1].name || k);
   // 表示は登録店舗（有効）の並び順。削除済み店舗の記録は出さない
   const active = new Map();
   for (const s of shops) if (s.enabled !== false && byShop.has(s.key)) active.set(s.key, byShop.get(s.key));
-  D = { shops, byShop: active, allSnaps: byShop, names, calendar, order: new Map(shops.map((s, i) => [s.key, i])) };
+  D = { shops, byShop: active, allSnaps: byShop, names, calendar, check: check?.shops || {}, order: new Map(shops.map((s, i) => [s.key, i])) };
   if (!selShop || !shops.some((s) => s.key === selShop)) selShop = shops[0]?.key || null;
 }
 
@@ -100,10 +101,21 @@ export function fetchHealth(now = new Date()) {
   if (missing.length === shops.length) problems.push(`${label}の自動取得が動いていません（全${shops.length}店とも記録なし）`);
   else if (missing.length) problems.push(`${label}の自動取得で${missing.length}店が取れていません：${missing.map((s) => shortName(s.name || s.key)).join("・")}`);
   if (calAt && calAt < dueDay) problems.push(`新台カレンダーが${label}から更新されていません`);
+  // 直近の取得で失敗した店（保存を止めた読み違いを含む）。成功の記録より新しい失敗だけを出す
+  for (const s of shops) {
+    const c = D.check?.[s.key];
+    if (c && c.ok === false && c.day >= (latest(s.key)?.day || "")) problems.push(`${shortName(s.name || s.key)}：${c.error}`);
+  }
   // DMM側が更新していない店は失敗ではない（その週に入替が無かった可能性）。注意として小さく出す
   const notUpdated = shops.filter((s) => { const l = latest(s.key); return l && l.day === dueDay && l.dmm_updated && l.dmm_updated !== dueDay; });
   const today = todayIsMon && inProgress ? shops.filter((s) => (latest(s.key)?.day || "") >= ymd(mon)).length : null;
-  return { bad: problems.length > 0, problems, label, count: shops.length, notUpdated, today };
+  // 保存はしたが数え間違いの疑いがあるもの（最新の記録と同じ日の確かめだけ）
+  const warnings = [];
+  for (const s of shops) {
+    const c = D.check?.[s.key];
+    if (c?.ok && c.day === latest(s.key)?.day) for (const w of c.warnings || []) warnings.push(`${shortName(s.name || s.key)}：${w}`);
+  }
+  return { bad: problems.length > 0, problems, warnings, label, count: shops.length, notUpdated, today };
 }
 
 function drawHealth(box) {
@@ -113,8 +125,16 @@ function drawHealth(box) {
   box.className = "sd-health" + (h.bad ? " bad" : "");
   if (h.bad) {
     for (const p of h.problems) box.appendChild(el("div", { text: "⚠ " + p }));
+    for (const w of h.warnings) box.appendChild(el("div", { text: "⚠ " + w }));
     box.appendChild(el("div", { class: "hint", text: "「今すぐ更新」で取り直せます。続くようならSupabaseの自動実行（Cron）が止まっていないか確認が必要です" }));
     return;
+  }
+  // 数え間違いの疑いは、その店の増台・減台が正しくない可能性がある。黙っていると気づけないので黄色で出す
+  if (h.warnings.length) {
+    const w = el("div", { class: "sd-warn" });
+    for (const x of h.warnings) w.appendChild(el("div", { text: "⚠ " + x }));
+    w.appendChild(el("div", { class: "hint", text: "この店の増台・減台は数え違っている可能性があります。DMMの店舗ページと見比べてください" }));
+    box.appendChild(w);
   }
   box.appendChild(el("span", { text: `自動取得 ${h.label} 全${h.count}店 取得済み` }));
   if (h.today != null) box.appendChild(el("span", { text: `・今日の取得 ${h.today}/${h.count}店（18:40まで続きます）` }));
@@ -189,13 +209,18 @@ function dateEntryHtml(e, open, multi) {
   if (!body) body = `<div class="hint" style="padding:6px 0">この日は新台なし（増台・減台のみ）</div>`;
   body += changesHtml(e, multi);
   const stores = new Set(e.new.map((x) => x.store_key)).size;
+  // 増台・減台は折りたたみの中にしか無かったので、新台の無い日は「新台なし」とだけ薄く出て、
+  // 増台（2026-12-07 当店のネオアイムジャグラーEX +2台）が載っていないように見えた。見出しにも台数を出す
+  const s = e.summary || {};
+  const chg = (s.up_dai ? `<span class="sd-tag up">増台 +${s.up_dai}</span>` : "") + (s.removed_dai ? `<span class="sd-tag rm">減台 -${s.removed_dai}</span>` : "");
   const head = e.new.length
     ? TYPES.map(([t]) => {
         const sub = arr.filter((m) => m.type === t);
         return sub.length ? `<span class="sd-newbadge${t === "スロット" ? "" : " p"}">${t} ${sub.length}機種・${sub.reduce((x, m) => x + m.total, 0)}台</span>` : "";
-      }).join("") + (multi ? `<span class="hint sd-right">${stores}店舗に導入</span>` : "")
-    : `<span class="hint">新台なし</span>`;
-  return `<details class="sd-day${e.new.length ? "" : " quiet"}"${open ? " open" : ""}><summary><span class="sd-date">${esc(e.date)} ${wd(e.date)}</span>${head}</summary><div class="sd-daybody">${body}</div></details>`;
+      }).join("") + chg + (multi ? `<span class="hint sd-right">${stores}店舗に導入</span>` : "")
+    : `<span class="hint">新台なし</span>` + chg;
+  const quiet = !e.new.length && !s.up_dai;
+  return `<details class="sd-day${quiet ? " quiet" : ""}"${open ? " open" : ""}><summary><span class="sd-date">${esc(e.date)} ${wd(e.date)}</span>${head}</summary><div class="sd-daybody">${body}</div></details>`;
 }
 
 // 増台・減台・レート移動（重要度低：一番下に折りたたみ）

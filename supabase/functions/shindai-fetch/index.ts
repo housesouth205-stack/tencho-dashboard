@@ -61,7 +61,12 @@ function mdToDate(mo, d, today) {
   return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
 
-// DMM店舗の機種ページ → {name, dmm_updated, machines:{"ID|レート":{name,type,rate,count}}, total, unique}
+// DMM店舗の機種ページ → {name, dmm_updated, machines:{"ID|レート":{name,type,rate,count}}, total, unique, check}
+// check は読み取りの確かめ（保存前の見張りと画面の警告に使う）:
+//   rows      … 台数を読んだ行の数 / items … ページにあった行の数（差があれば読めなかった行がある）
+//   skipped   … 読めなかった行（台数が無い・機種名が無い）
+//   unlinked  … DMMに機種ページが無く、名前で記録した機種
+//   dmm_total … 店舗情報「遊技金額・台数」に書かれた台数の合計（書いてない店は null）
 function parseShop(html, today) {
   const nm = html.match(/class="shop-name[^"]*">([^<]+)</);
   const name = nm ? decodeEntities(nm[1]).trim() : "";
@@ -69,6 +74,8 @@ function parseShop(html, today) {
   const dmm_updated = um ? mdToDate(+um[1], +um[2], today) : null;
 
   const machines = {};
+  let rows = 0, items = 0;
+  const skipped = [], unlinked = [];
   const parts = html.split(/<li class="unit">/).slice(1);
   for (const part of parts) {
     const hm = part.match(/<h4 class="title"[^>]*>([\s\S]*?)<\/h4>/);
@@ -83,24 +90,40 @@ function parseShop(html, today) {
     const listEnd = part.indexOf("</ul>", listStart);
     const list = part.slice(listStart, listEnd < 0 ? undefined : listEnd);
     for (const it of list.split(/<li class="item"/).slice(1)) {
-      const a = it.match(/href="\/machines\/(\d+)"[^>]*>([\s\S]*?)<\/a>/);
+      items++;
       const n = it.match(/class="number">\s*(\d{1,4})/);
-      if (!a || !n) continue;
-      const mname = stripTags(a[2]);
-      if (!mname) continue;
+      const a = it.match(/href="\/machines\/(\d+)"[^>]*>([\s\S]*?)<\/a>/);
+      // DMMに機種ページがまだ無い機種はリンクが無く、名前だけが書いてある（スマートプレゴ池袋の「Ｌ海人」）。
+      // 以前はリンクの無い行を飛ばしていたので、その台が丸ごと数えられず、後でリンクが付いた週に「新台」と出ていた
+      const tm = !a && it.match(/class="text">([\s\S]*?)<\/div>/);
+      const mname = a ? stripTags(a[2]) : tm ? stripTags(tm[1]) : "";
+      if (!n || !mname) { skipped.push(`${rate} ${mname || stripTags(it).slice(0, 30)}`); continue; }
+      rows++;
+      const id = a ? a[1] : "name:" + nameKey(mname);
+      if (!a) unlinked.push(mname);
       // 同じ機種・同じレートが2行に分かれて載ることがある。増台した分だけ「NEW!」付きの別の行になる
       // （例: ネオアイムジャグラーEX 既存7台＋NEW!2台）。上書きすると後の行だけが残って増台が消えるので足し合わせる
-      const key = `${a[1]}|${rate}`;
+      const key = `${id}|${rate}`;
       const prev = machines[key];
       machines[key] = { name: mname, type, rate, count: (prev?.count || 0) + parseInt(n[1], 10) };
     }
   }
   const vals = Object.values(machines);
+  const total = vals.reduce((s, m) => s + m.count, 0);
+  // 店舗情報の「1000円/46枚スロ:144台 …」。台数を書いている店だけ照合に使える（書き方は店でまちまち）。
+  // 「4円 338台 1円 140台 計478台」のように小計が付く店があるので「計」の付く数は足さない（足すと倍になる）
+  const im = html.match(/遊技金額・台数<\/h3>\s*<\/th>\s*<td[^>]*>([\s\S]*?)<\/td>/);
+  const nums = im ? [...stripTags(im[1]).matchAll(/(?<![計\d])(\d+)\s*台/g)].map((m) => +m[1]) : [];
   return {
-    name, dmm_updated, machines,
-    total: vals.reduce((s, m) => s + m.count, 0),
+    name, dmm_updated, machines, total,
     unique: new Set(Object.keys(machines).map((k) => k.split("|")[0])).size,
+    check: { rows, items, skipped, unlinked, dmm_total: nums.length ? nums.reduce((s, x) => s + x, 0) : null },
   };
+}
+
+// 機種名の照合用（全角/半角・空白の違いを無くす）。名前で記録する機種のキーと、差分の名寄せに使う
+function nameKey(s) {
+  return String(s || "").normalize("NFKC").replace(/\s+/g, "").toLowerCase();
 }
 
 // P-WORLD 新台スケジュール → [{name,type,date,stores}]
@@ -140,10 +163,20 @@ async function requireUser(req: Request, sb: ReturnType<typeof db>) {
   return !error && !!data?.user;
 }
 
+// 保存を止める目安。前回の半分未満しか読めなかったら、閉店より先にページの読み違いを疑う
+// （一部のレートだけ読めないと、その分が「全撤去」→翌週「新台」と出て、入替の記録が壊れる）
+const MIN_RATIO = 0.5;
+
 async function fetchShop(sb: ReturnType<typeof db>, shop: any, source: string, today: string) {
   const url = (shop.url || `${DMM}/shops/${shop.key}`).replace(/\/$/, "") + "/machines";
   const p = parseShop(await fetchText(url), today);
   if (!Object.keys(p.machines).length) throw new Error("機種が1件も読み取れませんでした（ページ構成の変更の可能性）");
+  const { data: last } = await sb.from("shindai_snapshot").select("day,total")
+    .eq("store_id", STORE_ID).eq("shop_key", shop.key).lt("day", today).order("day", { ascending: false }).limit(1).maybeSingle();
+  if (last?.total && p.total < last.total * MIN_RATIO) {
+    throw new Error(`読めた台数が${p.total}台で、前回（${last.day}）の${last.total}台の半分未満でした。ページの読み違いの可能性があるので保存していません`);
+  }
+  const warnings = checkWarnings(p);
   // 同じ日に手動更新しても「その日に自動更新があった」記録は残す（比較の基準日がずれないように）
   if (source !== "auto") {
     const { data } = await sb.from("shindai_snapshot").select("source")
@@ -160,7 +193,31 @@ async function fetchShop(sb: ReturnType<typeof db>, shop: any, source: string, t
   if (p.name && p.name !== shop.name) {
     await sb.from("shindai_shop").update({ name: p.name }).eq("store_id", STORE_ID).eq("key", shop.key);
   }
-  return { key: shop.key, name: row.name, ok: true, total: p.total, machines: p.unique, dmm_updated: p.dmm_updated };
+  return { key: shop.key, name: row.name, ok: true, total: p.total, machines: p.unique, dmm_updated: p.dmm_updated,
+    warnings, unlinked: p.check.unlinked, dmm_total: p.check.dmm_total };
+}
+
+// 保存はするが、数え間違いの疑いがあるもの。画面の上の見張り欄に出す
+function checkWarnings(p) {
+  const w = [];
+  const c = p.check;
+  if (c.skipped.length) w.push(`読めなかった行が${c.skipped.length}件あります（${c.skipped.slice(0, 3).join("、")}${c.skipped.length > 3 ? " ほか" : ""}）`);
+  if (c.dmm_total != null && c.dmm_total !== p.total) w.push(`DMMの店舗情報の台数（${c.dmm_total}台）と、機種一覧の合計（${p.total}台）が合いません`);
+  return w;
+}
+
+// 取得の結果を app_setting.shindai_check に店舗ごとに残す（新しいテーブルを作らない。本番でSQLを流さずに済む）。
+// 失敗や警告は Edge Function の応答にしか出ず、月曜の自動取得では誰も見ないので、画面から見えるようにする
+async function saveCheck(sb: ReturnType<typeof db>, results: any[], today: string) {
+  const { data } = await sb.from("app_setting").select("value")
+    .eq("store_id", STORE_ID).eq("key", "shindai_check").maybeSingle();
+  const shops = { ...(data?.value?.shops || {}) };
+  for (const r of results) {
+    shops[r.key] = r.ok
+      ? { day: today, ok: true, total: r.total, dmm_total: r.dmm_total ?? null, warnings: r.warnings || [], unlinked: r.unlinked || [] }
+      : { day: today, ok: false, error: r.error, warnings: [], unlinked: [] };
+  }
+  await sb.from("app_setting").upsert({ store_id: STORE_ID, key: "shindai_check", value: { at: new Date().toISOString(), shops } }, { onConflict: "store_id,key" });
 }
 
 async function fetchCalendar(sb: ReturnType<typeof db>, force: boolean, today: string) {
@@ -184,14 +241,16 @@ async function fetchCalendar(sb: ReturnType<typeof db>, force: boolean, today: s
   return { count: fresh.length };
 }
 
-// 4店舗ずつ並行取得
+// 1店舗ずつ、2.5秒あけて取得する（同じサイトへの並列アクセスはしない決まり。以前は4店舗ずつ並行だった）
+const GAP_MS = 2500;
 async function runShops(sb: ReturnType<typeof db>, shops: any[], source: string, today: string) {
   const results: any[] = [];
-  for (let i = 0; i < shops.length; i += 4) {
-    const batch = shops.slice(i, i + 4);
-    results.push(...await Promise.all(batch.map((s) =>
-      fetchShop(sb, s, source, today).catch((e) => ({ key: s.key, name: s.name, ok: false, error: String(e?.message || e) })))));
+  for (let i = 0; i < shops.length; i++) {
+    if (i) await new Promise((r) => setTimeout(r, GAP_MS));
+    const s = shops[i];
+    results.push(await fetchShop(sb, s, source, today).catch((e) => ({ key: s.key, name: s.name, ok: false, error: String(e?.message || e) })));
   }
+  if (results.length) await saveCheck(sb, results, today).catch(() => {});
   return results;
 }
 
