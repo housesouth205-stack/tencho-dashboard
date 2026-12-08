@@ -88,7 +88,11 @@ function parseShop(html, today) {
       if (!a || !n) continue;
       const mname = stripTags(a[2]);
       if (!mname) continue;
-      machines[`${a[1]}|${rate}`] = { name: mname, type, rate, count: parseInt(n[1], 10) };
+      // 同じ機種・同じレートが2行に分かれて載ることがある。増台した分だけ「NEW!」付きの別の行になる
+      // （例: ネオアイムジャグラーEX 既存7台＋NEW!2台）。上書きすると後の行だけが残って増台が消えるので足し合わせる
+      const key = `${a[1]}|${rate}`;
+      const prev = machines[key];
+      machines[key] = { name: mname, type, rate, count: (prev?.count || 0) + parseInt(n[1], 10) };
     }
   }
   const vals = Object.values(machines);
