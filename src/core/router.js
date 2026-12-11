@@ -10,6 +10,8 @@ const TABS = [
   { id: "analysis", label: "機種分析", load: () => import("../features/analysis/view.js") },
   { id: "payout", label: "出玉率", load: () => import("../features/payout/view.js") },
   { id: "shindai", label: "新台", load: () => import("../features/shindai/view.js") },
+  // 新台以外の競合店の変化（レート・台数・喫煙等）と業界ニュース。調べるのはClaudeの定期実行で、ここは読むだけ
+  { id: "watch", label: "競合・業界", load: () => import("../features/watch/view.js") },
   { id: "expense", label: "経費", load: () => import("../features/expense/view.js") },
   { id: "mitsumori", label: "見積", load: () => import("../features/mitsumori/view.js") },
   { id: "prize", label: "景品", load: () => import("../features/prize/view.js") },

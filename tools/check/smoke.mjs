@@ -40,7 +40,7 @@ const exe = fs.existsSync("/opt/pw-browsers") && (() => {
 })();
 const browser = await chromium.launch({ args: ["--no-sandbox"], ...(exe ? { executablePath: exe } : {}) });
 
-const TABS = ["yojitsu", "simulator", "analysis", "payout", "shindai", "expense", "mitsumori", "prize", "import", "settings"];
+const TABS = ["yojitsu", "simulator", "analysis", "payout", "shindai", "watch", "expense", "mitsumori", "prize", "import", "settings"];
 const fails = [];
 async function run(label, width, seed) {
   const page = await (await browser.newContext({ viewport: { width, height: 900 } })).newPage();
@@ -104,6 +104,10 @@ const SEED = `(async () => { try {
   ] };
   await repo.upsert("app_setting", { store_id: state.storeId, key: "prize_2026-11", value: pz }, { onConflict: ["store_id", "key"] });
   await repo.upsert("app_setting", { store_id: state.storeId, key: "prize_months", value: ["2026-11"] }, { onConflict: ["store_id", "key"] });
+  // 競合・業界: 定期実行が保存する形の結果を1回ずつ（今日の日付で。古いと赤の警告が出るため）
+  const wt = await (await fetch("/tools/check/watch-sample.json")).json();
+  const { saveReport } = await import("/src/features/watch/data.js");
+  for (const k of ["watch", "news"]) await saveReport(k, lim, wt[k]);
   const snaps = await repo.select("machine_snapshot", {});
   if (snaps.length !== 304) return "台別データが " + snaps.length + " 台しか入っていません";
   return "ok";
