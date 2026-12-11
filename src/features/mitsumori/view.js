@@ -1,8 +1,9 @@
 // 見積タブ：業者に正式な見積を取る前の概算。デスクトップの試作Excel（見積計算ツール）を画面にしたもの。
 //
-// 4つに分けて切り替える:
+// 画面を切り替える:
 //   スマスロ増台 … 台数を入れると北電子スマートユニット＋HC-BOX＋旧ユニット買取の税込総額と1台あたり
 //   品目から計算 … 単価表の品目を選んで数量を入れる（空調・カメラ・トイレなどスマスロ以外）
+//   稟議書 … 増台する台番から稟議書（表紙・詳細・島図）のExcelを作る（src/features/ringi/）
 //   単価表 … 単価を直して保存する。計算はすべてここの単価を使う
 //   過去見積との照合 … 過去の北電子の見積を今の単価表で計算し直し、見積書の小計と比べる
 //
@@ -14,8 +15,9 @@ import { DEFAULT_ITEMS, DEFAULT_RULES, SLOT_IDS, PAST_QUOTES, PAST_HCBOX, ISLAND
 import { calcSlot, calcPicked, recheckPast, recheckHcbox, median, indexItems } from "./calc.js";
 import { loadPrices, savePrices } from "./data.js";
 import { QUOTES, QUOTE_CATS, QUOTES_LEFT_OUT, verifyQuote, perUnit } from "./quotes.js";
+import { renderRingi } from "../ringi/view.js";
 
-const MODES = [["slot", "スマスロ増台"], ["list", "見積一覧"], ["pick", "品目から計算"], ["prices", "単価表"], ["check", "過去見積との照合"]];
+const MODES = [["slot", "スマスロ増台"], ["ringi", "稟議書"], ["list", "見積一覧"], ["pick", "品目から計算"], ["prices", "単価表"], ["check", "過去見積との照合"]];
 let mode = "slot";
 let book = null;      // { items, rules, savedAt } 画面で編集中のもの
 let dirty = false;    // 単価表・決めごとに未保存の変更がある
@@ -52,6 +54,7 @@ export async function mount(host) {
   host.appendChild(body);
   if (mode === "slot") renderSlot(body, () => mount(host));
   else if (mode === "pick") renderPick(body);
+  else if (mode === "ringi") renderRingi(body);
   else if (mode === "list") renderList(body);
   else if (mode === "prices") renderPrices(body, () => mount(host));
   else renderCheck(body);

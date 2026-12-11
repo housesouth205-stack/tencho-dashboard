@@ -332,3 +332,15 @@ table.grid.an-table td.an-new-days { color: var(--new); font-weight: 700; }
 .mq-div input.mq-num { width: 80px; }
 .mq-quotes td:nth-child(2), .mq-quotes td:nth-child(3) { white-space: nowrap; }
 .mq-issues .rate { min-width: 0; }
+
+/* 見積タブ「稟議書」の島図（増台後）。Excelの島図のセル位置をそのまま格子に置く。
+   島図のマスの中だけは文字の大きさの決まりの例外（CLAUDE.md）。304台を1画面に収めるため小さくしている */
+.rg-isl { display: grid; grid-template-columns: repeat(49, 22px); grid-auto-rows: 19px; gap: 1px; min-width: max-content; padding: 4px 0; }
+.rg-num { border: 1px solid #c9d2df; background: var(--panel-2); font-size: 10px; line-height: 17px; overflow: hidden; text-align: center; cursor: pointer; user-select: none; }
+.rg-unit { border: 1px solid #c9d2df; background: #fff; cursor: pointer; }
+.rg-unit.on { background: #ffcccc; }
+.rg-unit.add { background: #ffff00; border-color: #c9a400; }
+.rg-num:hover, .rg-unit:hover { outline: 2px solid var(--primary); }
+.rg-lines { font-size: var(--fs-note); line-height: 1.7; }
+.rg-pick { width: 100%; max-width: 100%; }
+.rg-stack { display: flex; flex-direction: column; gap: 6px; }
