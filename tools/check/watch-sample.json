@@ -1,0 +1,47 @@
+{
+  "_note": "smoke.mjs と画面確認用の仮データ。競合店の変化は2026-11-19の調査結果（定期実行のプロンプトに記録されたもの）から作った。業界ニュースは形を見るための例で、実在の記事ではない",
+  "watch": {
+    "v": 1,
+    "period": { "from": "2026-09-19", "to": "2026-11-19" },
+    "headline": [
+      "楽園池袋グリーンサイドが総台数701→704台、地下2階に4円パチンコ新設、1階を加熱式たばこ可に変更（告知画像で確認）",
+      "YASUDA7で新店長の告知。就任日は未確認",
+      "スマートプレゴ池袋の掲載台数が206→195台。変更時期と理由は未確認"
+    ],
+    "changes": [
+      { "shop": "楽園池袋グリーンサイド", "kind": "総台数変更", "what": "店舗全体の総台数が3台増加", "before": "701台", "after": "704台", "delta": "+3台", "date": "2026-11-19", "date_type": "確認日", "confidence": "確認済み", "from_image": true, "sources": [{ "label": "P-WORLD告知画像", "url": "https://www.p-world.co.jp/" }] },
+      { "shop": "楽園池袋グリーンサイド", "kind": "レート変更", "what": "地下2階に4円パチンコを新設（4台増設の告知）。総台数+3との差は他区分の減台の可能性", "before": "地下2階 4円なし", "after": "地下2階 4円パチンコ", "delta": "+4台", "date": "", "date_type": "", "confidence": "確認済み", "from_image": true, "sources": [{ "label": "P-WORLD告知画像", "url": "https://www.p-world.co.jp/" }] },
+      { "shop": "楽園池袋グリーンサイド", "kind": "喫煙環境変更", "what": "1階が加熱式たばこを吸いながら遊技できるエリアに変更", "before": "1階のみ禁煙（2025年5月開業時）", "after": "1階も加熱式たばこ可", "date": "", "confidence": "確認済み", "from_image": true, "sources": [{ "label": "P-WORLD告知画像", "url": "https://www.p-world.co.jp/" }] },
+      { "shop": "YASUDA7", "kind": "その他", "what": "「新店長」の告知。店長交代の可能性", "date": "", "confidence": "未確認", "from_image": true, "sources": [{ "label": "P-WORLD掲載画像", "url": "https://www.p-world.co.jp/" }] },
+      { "shop": "スマートプレゴ池袋", "kind": "総台数変更", "what": "掲載台数が減少。変更時期と理由は未確認", "before": "206台", "after": "195台", "delta": "-11台", "date": "2026-11-18", "date_type": "確認日", "confidence": "有力", "sources": [{ "label": "P-WORLD", "url": "https://www.p-world.co.jp/" }] }
+    ],
+    "events": [
+      { "shop": "楽園池袋本館", "what": "15周年・11月周年月間の告知", "date": "2026-11-01", "url": "https://www.p-world.co.jp/" },
+      { "shop": "TOHO池袋", "what": "10月19日・11月2日の告知画像", "date": "2026-11-02", "url": "https://www.p-world.co.jp/" }
+    ],
+    "shops": [
+      { "shop": "YASUDA7", "rates": "46枚貸し・5スロ", "total": "スロット338台", "status": "変更あり" },
+      { "shop": "YASUDA9", "rates": "46枚貸し・5スロ・2スロ", "total": "スロット216台（別サイトは195台）", "status": "確認できる変更情報なし" },
+      { "shop": "YASUDA西池袋6号", "rates": "", "total": "", "status": "取得できず" },
+      { "shop": "マルハン池袋本館", "rates": "4円・1円パチンコ、46枚貸しスロット", "total": "733台", "status": "確認できる変更情報なし" },
+      { "shop": "マルハン池袋SLOT BASE", "rates": "46枚貸しスロットのみ", "total": "301台", "status": "確認できる変更情報なし" },
+      { "shop": "楽園池袋本館", "rates": "4円相当・1円相当パチンコ、46枚・200枚貸しスロット", "total": "1,529台", "status": "確認できる変更情報なし" },
+      { "shop": "楽園池袋グリーンサイド", "rates": "4円・1円パチンコ、46枚貸しスロット", "total": "704台", "status": "変更あり" },
+      { "shop": "TOHO池袋", "rates": "46枚・180枚・450枚貸しスロット", "total": "304台", "status": "確認できる変更情報なし" },
+      { "shop": "スマートプレゴ池袋", "rates": "46枚貸し・5スロ", "total": "195台", "status": "変更あり" }
+    ],
+    "notes": ["レート別の台数は未確認の店舗がある"]
+  },
+  "news": {
+    "v": 1,
+    "period": { "from": "2026-12-04", "to": "2026-12-06" },
+    "highlights": ["（例）要点1", "（例）要点2", "（例）要点3"],
+    "items": [
+      { "theme": "規制・団体", "title": "（例）団体の通知の見出し", "date": "2026-12-05", "source": "業界紙", "summary": "要点を2〜3行で。", "owner": "経営者視点の1行", "manager": "店長視点の1行", "customer": "お客様視点の1行", "ikebukuro": "池袋への影響の1行", "reliability": "A", "url": "https://example.com/a" },
+      { "theme": "ホール経営・市場", "title": "（例）大手ホールの施策の見出し", "date": "2026-12-05", "source": "業界紙", "summary": "要点を2〜3行で。", "owner": "経営者視点", "manager": "店長視点", "customer": "お客様視点", "ikebukuro": "影響", "reliability": "B", "url": "https://example.com/b" },
+      { "theme": "稼働・評判", "title": "（例）ユーザーの反応の見出し", "date": "2026-12-06", "source": "ユーザー系サイト", "summary": "要点を2〜3行で。", "owner": "経営者視点", "manager": "店長視点", "customer": "お客様視点", "ikebukuro": "影響", "reliability": "C", "url": "https://example.com/c" }
+    ],
+    "todo": ["（例）確認したいこと"],
+    "notes": ["該当期間の記事が少なく3件"]
+  }
+}

@@ -1,0 +1,45 @@
+/* 競合・業界タブ */
+.wt-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+select.inp.wt-day { width: auto; min-width: 130px; }
+.wt-health { display: flex; flex-wrap: wrap; gap: 4px 6px; font-size: var(--fs-note); color: var(--fg-dim); margin: -4px 0 10px; }
+.wt-health.bad { display: block; color: var(--bad-fg); background: var(--bad-bg); border: 1px solid var(--bad); border-radius: 8px; padding: 8px 12px; font-weight: 700; }
+.wt-health.bad .hint { font-weight: 400; margin-top: 4px; }
+
+.wt-head { margin-bottom: 14px; }
+.wt-h { display: flex; gap: 8px 14px; flex-wrap: wrap; align-items: baseline; font-size: var(--fs-head); }
+.wt-lines { margin: 8px 0 0; padding-left: 1.3em; line-height: 1.6; }
+.wt-lines li + li { margin-top: 2px; }
+
+.wt-sec { margin: 18px 0 0; }
+.wt-sec > h2 { font-size: var(--fs-head); margin: 0 0 8px; }
+.wt-shop { margin-bottom: 10px; }
+.wt-shopname { font-size: var(--fs-head); font-weight: 700; margin-bottom: 4px; }
+.wt-item { padding: 10px 0; border-top: 1px dashed var(--line); }
+.wt-item:first-of-type { border-top: 0; }
+.wt-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wt-what { margin-top: 6px; font-weight: 600; line-height: 1.5; }
+/* 変更前→変更後。スマホで1行に収まらなければ折り返す */
+.wt-ba { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; margin-top: 4px; }
+.wt-arrow { color: var(--fg-dim); }
+.wt-delta { font-weight: 700; color: var(--primary); }
+.wt-src { margin-top: 4px; font-size: var(--fs-note); overflow-wrap: anywhere; }
+
+/* 確度・信頼度。赤は警告だけに使う決まりなので、低いものは灰色 */
+.wt-badge { display: inline-block; white-space: nowrap; font-size: var(--fs-note); font-weight: 700; padding: 0 9px; border-radius: 999px; border: 1px solid transparent; }
+.wt-badge.ok { background: var(--ok-bg); color: var(--ok-fg); }
+.wt-badge.info { background: var(--primary-bg); color: var(--primary); }
+.wt-badge.warn { background: var(--warn-bg); color: var(--warn-fg); }
+.wt-badge.none { background: var(--panel-2); color: var(--fg-dim); }
+.wt-badge.kind { background: var(--panel); border-color: var(--line); color: var(--fg); font-weight: 600; }
+
+.wt-ev { margin: 0; padding-left: 1.2em; line-height: 1.7; }
+.wt-table td { vertical-align: top; }
+
+.wt-news { margin-bottom: 10px; }
+.wt-title { margin-top: 6px; font-size: var(--fs-head); font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.wt-title a { color: var(--fg); }
+.wt-sum { margin-top: 6px; line-height: 1.6; }
+.wt-views { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 8px 0 0; font-size: var(--fs-note); }
+.wt-views dt { color: var(--fg-dim); }
+.wt-views dd { margin: 0; }
+.wt-ike { margin-top: 8px; padding: 6px 10px; border-radius: 8px; background: var(--primary-bg); font-size: var(--fs-note); }
