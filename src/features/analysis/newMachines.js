@@ -46,6 +46,20 @@ export function recentNewModels(snaps, today = new Date()) {
 // （出玉率タブの tableSource.js と同じやり方）。
 // 似ているだけで別機種（シリーズ違い）を新台にしないよう、一致か「片方がもう片方をほぼ丸ごと含む」ときだけ当たりにする。
 const dmmKey = (s) => matchKey(String(s || "").normalize("NFKC").replace(/^\s*(e|PA|P|LB|L|S)(\s+|(?=[^\x00-\x7F]))/, ""));
+// 「！」「？」「♪」は店の型式名では落ちていることがある（DMM「押忍！番長番付」、店「L/押忍番長番付/PA7」で、
+// 12/21の入替が新台に出なかった。2026-12-22）。照合キーの正規化（normName）は出玉率表の照合と共用なので触らず、
+// 新台の照合でだけ両側から落とす
+export const bareKey = (k) => String(k || "").replace(/[!?♪]/g, "");
+// DMMの機種名の照合キー。DMMは「～甲賀忍法帖～」のような副題付き、店の型式名は副題を省く（「L/ﾊﾞｼﾞﾘｽｸⅣXB」）ので、
+// 副題を抜いた名前でも引く。抜くのは副題の後ろに名前が続くとき（「…～Ⅳ」）だけ。末尾の副題
+// （「マジカルハロウィン〜Trick or Treat！〜」）を抜くと「マジカルハロウィン」だけになり、別のマジハロに当たる
+export function dmmKeys(name) {
+  const s = String(name || "").normalize("NFKC");
+  const keys = [dmmKey(s)];
+  const sub = s.match(/^(.*?)[~〜][^~〜]+[~〜](.+)$/);
+  if (sub && sub[2].trim()) keys.push(dmmKey(`${sub[1]} ${sub[2]}`));
+  return [...new Set(keys.map(bareKey).filter(Boolean))];
+}
 export function sameKey(x, y) {
   if (!x || !y) return false;
   if (x === y) return true;
@@ -85,11 +99,11 @@ export async function loadIntroDates(rows, today = new Date()) {
   const dmmPtype = (t) => (t.includes("スロ") ? "S" : t.includes("パチンコ") ? "P" : "");
   const match = (mKeys) => {
     for (const n of news) {
-      const k = dmmKey(n.name), nt = dmmPtype(n.type);
+      const ks = dmmKeys(n.name), nt = dmmPtype(n.type);
       models.forEach((m, i) => {
         const mt = ptypeOf.get(m);
         if (nt && mt && nt !== mt) return;
-        if (!mKeys[i].some((x) => sameKey(k, x))) return;
+        if (!mKeys[i].some((x) => ks.some((k) => sameKey(k, bareKey(x))))) return;
         hit.add(n.name);
         for (const r of rows) if (r.model_name === m && !byDai.has(r.dai_no)) byDai.set(r.dai_no, n.ymd);
       });

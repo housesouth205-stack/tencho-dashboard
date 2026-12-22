@@ -67,5 +67,15 @@ const c1 = { machines: { "1|20円": { name: "X", type: "スロット", rate: "20
 const c2 = { machines: { "1|20円": { name: "X", type: "スロット", rate: "20円", count: 2 }, "9|20円": { name: "X", type: "スロット", rate: "20円", count: 1 } } };
 eq("変化なし", compute(c2, c1).summary.net, 0);
 
+// 機種分析の新台：DMMの機種名と店の型式名の照合（newMachines.js）。12/21の入替が当たらなかった形
+const { matchKey } = await import("../../src/features/payout/localdb.js");
+const { dmmKeys, bareKey, sameKey } = await import("../../src/features/analysis/newMachines.js");
+const hits = (dmm, store) => dmmKeys(dmm).some((k) => sameKey(k, bareKey(matchKey(store))));
+eq("「！」の有無", hits("押忍！番長番付", "L/押忍番長番付/PA7"), true);
+eq("副題の省略", hits("スマスロ バジリスク～甲賀忍法帖～Ⅳ", "L/ﾊﾞｼﾞﾘｽｸⅣXB"), true);
+eq("シリーズ違いは当てない", hits("スマスロ バジリスク～甲賀忍法帖～Ⅳ", "S/甲賀忍法帖/LL"), false);
+eq("末尾の副題は抜かない", hits("マジカルハロウィン〜Trick or Treat！〜", "LBﾏｼﾞｶﾙﾊﾛｳｨﾝGS"), false);
+eq("番号違いは当てない", hits("押忍！番長4", "S押忍!番長ZERO PC1"), false);
+
 console.log(`新台タブの取り込みと差分の確認: エラー ${errors}件`);
 process.exit(errors ? 1 : 0);
