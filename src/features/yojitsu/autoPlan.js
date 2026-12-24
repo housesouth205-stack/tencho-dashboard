@@ -80,7 +80,15 @@ let started = false;
 export function startPlanScheduler() {
   if (started || !linkSupported()) return;
   started = true;
-  const tick = () => { if (due(loadCfg())) runAuto(); };
+  // 店のPC（tools/plan-auto）が毎朝取り込んでいるなら、ブラウザは同じファイルを読みにいかない。
+  // 二重に読む意味が無いうえ、ブラウザ側は開き直すたびに読む許可が切れ、入っているのに赤字が毎朝出ていた。
+  // PCが失敗した・1時間たっても動いていない日だけ、ブラウザが代わりに読む
+  const tick = async () => {
+    if (!due(loadCfg())) return;
+    const pc = await loadPcStatus();
+    if (pcCovers(pc)) { if (pcRanToday(pc)) saveCfg({ lastRunDay: localYmd() }); return; }
+    runAuto();
+  };
   setTimeout(tick, 3000); // 開いた直後は画面の描画を先に済ませる
   setInterval(tick, 60 * 1000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
@@ -94,13 +102,14 @@ const hm = (iso) => { if (!iso) return "—"; const d = new Date(iso); return `$
  */
 export async function planAutoBar(onDone) {
   // PCで毎朝動く取込（tools/plan-auto）の結果。ブラウザを開いていなくても入るので、こちらが本命
-  const pc = await loadPcStatus();
+  let pc = await loadPcStatus();
   // iPhone等ではファイルを覚えられない。PCの取込の結果だけ出す（それも無ければ行ごと出さない）
   if (!linkSupported()) return pc ? el("div", { class: "card pa-bar" }, pcLine(pc)) : null;
   const box = el("div", { class: "card pa-bar" });
   const draw = async () => {
     const c = loadCfg();
     const rec = await link.getLinked();
+    pc = await loadPcStatus(); // 開きっぱなしのまま日をまたぐと、朝の結果が出ないので描くたびに読み直す
     // PCの自動取込が動いているなら、この端末でファイルを選ばなくてよい。結果だけ出して終わる
     if (pc && !rec) { box.replaceChildren(...pcLine(pc)); return; }
     const pick = async () => {
@@ -117,6 +126,17 @@ export async function planAutoBar(onDone) {
       return;
     }
     const seg = (m, label) => el("button", { class: "btn sm" + (c.mode === m ? " on" : ""), text: label, onclick: () => { setMode(m); draw(); } });
+    const importNow = el("button", { class: "btn sm", text: "今すぐ取り込む", title: "確認画面を出してから取り込みます", onclick: async () => {
+      try {
+        const r = await link.readLinked({ interactive: true });
+        if (r.state !== "ok") { toast(r.state === "missing" ? "ファイルが見つかりません。選び直してください" : "読む許可がありません", "err"); return; }
+        const sections = state.sections?.length ? state.sections : await loadSections();
+        await importMonthlyPlanFile(r.file, { fy: state.fy, sections, onDone: () => { saveCfg({ lastModified: r.file.lastModified }); onDone?.(); } });
+      } catch (e) { errorToast(e); }
+    } });
+    // PCの取込が動いている間はブラウザの許可は要らない。許可切れの赤字も自動/手動の切替（ブラウザ版の設定）も出さない。
+    // 昼に計画表を直してすぐ入れたいときのために「今すぐ取り込む」だけ残す
+    if (pcCovers(pc)) { box.replaceChildren(...pcLine(pc), el("span", { class: "grow" }), importNow); return; }
     const l = c.last;
     const lastText = !l ? "まだ取り込んでいません"
       : l.status === "ok" ? `最後の取込 ${hm(l.at)}（${l.rows}行）${l.checkedAt ? `・${hm(l.checkedAt)} 変更なし` : ""}`
@@ -132,7 +152,7 @@ export async function planAutoBar(onDone) {
       el("span", { class: "pa-file", title: rec.name, text: rec.name }),
       el("span", { class: "pa-seg" }, [seg("auto", `自動（毎朝${AUTO_TIME}）`), seg("manual", "手動")]),
       el("span", { class: "hint", style: bad ? "color:var(--bad-fg)" : "", text: c.mode === "manual" ? "手動：自動では取り込みません" : lastText }),
-      pc ? pcLine(pc)[1] : null,
+      ...(pc ? [pcLine(pc)[1]] : []), // null を渡すと画面に「null」と文字で出る
       el("span", { class: "grow" }),
       bad && (l.status === "prompt" || l.status === "denied")
         ? el("button", { class: "btn sm primary", text: "許可して取り込む", onclick: async () => {
@@ -140,14 +160,7 @@ export async function planAutoBar(onDone) {
           if (r.state === "ok") await runAuto({ force: true }); else toast("読む許可が得られませんでした", "err");
           draw();
         } })
-        : el("button", { class: "btn sm", text: "今すぐ取り込む", title: "確認画面を出してから取り込みます", onclick: async () => {
-          try {
-            const r = await link.readLinked({ interactive: true });
-            if (r.state !== "ok") { toast(r.state === "missing" ? "ファイルが見つかりません。選び直してください" : "読む許可がありません", "err"); return; }
-            const sections = state.sections?.length ? state.sections : await loadSections();
-            await importMonthlyPlanFile(r.file, { fy: state.fy, sections, onDone: () => { saveCfg({ lastModified: r.file.lastModified }); onDone?.(); } });
-          } catch (e) { errorToast(e); }
-        } }),
+        : importNow,
       el("button", { class: "btn sm ghost", text: "ファイルを変更", onclick: pick }),
       el("button", { class: "btn sm ghost", text: "解除", title: "参照をやめる（自動取込も止まります）", onclick: async () => { await link.unlink(); saveCfg({ last: null, lastModified: null }); draw(); } }),
     );
@@ -168,16 +181,25 @@ async function loadPcStatus() {
   catch { return null; }
 }
 
-function pcLine(pc) {
+const pcSeen = (pc) => (pc.checkedAt && pc.checkedAt > pc.at ? pc.checkedAt : pc.at);
+function pcRanToday(pc) {
+  const seen = pcSeen(pc);
+  return !!seen && localYmd(new Date(seen)) === localYmd(new Date());
+}
+// 9:00から1時間たっても今日の記録が無ければ、PCが切れているか予約が止まっている
+function pcLate(pc) {
   const now = new Date();
   const [h, m] = AUTO_TIME.split(":").map(Number);
-  // 9:00から1時間たっても今日の記録が無ければ、PCが切れているか予約が止まっている
-  const late = now >= new Date(now.getFullYear(), now.getMonth(), now.getDate(), h + 1, m);
-  const seen = pc.checkedAt && pc.checkedAt > pc.at ? pc.checkedAt : pc.at;
-  const ranToday = seen && localYmd(new Date(seen)) === localYmd(now);
+  return now >= new Date(now.getFullYear(), now.getMonth(), now.getDate(), h + 1, m) && !pcRanToday(pc);
+}
+// PCの取込に任せてよいか
+const pcCovers = (pc) => !!pc && pc.status !== "error" && !pcLate(pc);
+
+function pcLine(pc) {
+  const late = pcLate(pc);
   const text = pc.status === "error" ? `PCの自動取込が失敗：${pc.message || ""}（${hm(pc.at)}）`
-    : late && !ranToday ? `PCの自動取込が今日まだ動いていません（最後 ${hm(seen)}）。${pc.host || "PC"}が起動しているか確認してください`
+    : late ? `PCの自動取込が今日まだ動いていません（最後 ${hm(pcSeen(pc))}）。${pc.host || "PC"}が起動しているか確認してください`
     : `PCの自動取込：${hm(pc.at)} 取込${pc.checkedAt && pc.checkedAt > pc.at ? `・${hm(pc.checkedAt)} 変更なし` : ""}`;
-  const bad = pc.status === "error" || (late && !ranToday);
+  const bad = pc.status === "error" || late;
   return [el("b", { text: "📄 月計画表" }), el("span", { class: "hint", style: bad ? "color:var(--bad-fg)" : "", title: pc.file || "", text })];
 }
