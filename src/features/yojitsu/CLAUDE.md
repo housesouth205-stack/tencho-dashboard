@@ -12,6 +12,8 @@
   `run.ps1`→`run.mjs` を動かし、ブラウザ無しで取り込む。読み方・書き方は画面と同じ `parseMonthlyPlan` と
   `monthlyPlanRecords.js` を使う（2通り作らない）。パスワードはWindowsの暗号化（DPAPI）で `%LOCALAPPDATA%\TenchoPlanAuto\cred.txt`。
   結果は `app_setting.plan_auto_pc` に書き、予実タブの上の行に出す（失敗・今日まだ動いていない、は赤）。
+  PCの版が動いている間は、ブラウザ版は読みにいかず、許可切れの赤字も出さない（`pcCovers`）。PCが失敗・10時を過ぎても
+  今日の記録が無い日だけブラウザ版が代わりに動く
   プログラムを直したら `setup.ps1` を店のPCで実行し直す（写し直すだけ。パスワードは聞き直さない）
 
 - `plan_day` / `actual_day` / `machines_day` を `(ymd|section_id)` のMapで持つ
