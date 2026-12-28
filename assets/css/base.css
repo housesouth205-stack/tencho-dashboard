@@ -1,5 +1,8 @@
 * { box-sizing: border-box; }
 html, body { height: 100%; }
+/* iPhoneのSafariは、画面より広い表の中の長い文章だけを勝手に拡大する。競合タブでレートの列だけ
+   文字が大きくなっていたので止める（利用者が自分で拡大する操作はそのまま効く） */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   margin: 0;
   background: var(--bg);

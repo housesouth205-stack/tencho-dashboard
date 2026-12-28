@@ -131,7 +131,7 @@ CIは無い。コミット前に必ず通す:
 sh tools/check/run.sh
 ```
 
-中身は7つ。どれかが落ちたらコミットしない。
+中身は8つ。どれかが落ちたらコミットしない。
 
 1. `node --check`（構文）
 2. `tools/check/imports.mjs` — import した名前が相手に export されているか、どこからも読まれないファイルが無いか。
@@ -142,6 +142,7 @@ sh tools/check/run.sh
 5. `tools/check/mitsumori.mjs` — 見積タブの計算を過去の北電子の見積（スマートユニット7件・HC-BOX5件）と照合する
 6. `tools/check/shindai.mjs` — 新台タブの取り込み（`shindai-fetch` の `parseShop`）と差分を、過去に数え間違えた形のページで確かめる
 7. `tools/check/ringi.mjs` — 稟議書の計算とExcelの組み立てを、2026-08工事の13台（元のExcelの分割払い・島図の帯）と照合する
+8. `tools/check/watch.mjs` — 競合タブのレートの読み分け（`rates.js`）を、過去に保存された書き方で確かめる
 
 **画面を変えたら、その操作そのものもChromiumで動かして確かめる**（smoke は開くだけ）。Playwrightは
 `npm root -g` の下、Chromiumは `/opt/pw-browsers/` にある（版は環境で変わるので smoke.mjs の探し方に倣う）。
