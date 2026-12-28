@@ -33,7 +33,31 @@ select.inp.wt-day { width: auto; min-width: 130px; }
 .wt-badge.kind { background: var(--panel); border-color: var(--line); color: var(--fg); font-weight: 600; }
 
 .wt-ev { margin: 0; padding-left: 1.2em; line-height: 1.7; }
-.wt-table td { vertical-align: top; }
+
+/* 店舗ごとのレート。色は区分の色（util/colors.js の並び）に合わせ、パチンコは丸・スロットは四角で形も変える */
+.wt-rates { margin-top: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.wt-rrow + .wt-rrow { border-top: 1px solid var(--line); }
+.wt-rrow.me { background: var(--primary-bg); }
+.wt-rrow > summary { display: grid; grid-template-columns: 240px 90px minmax(0, 1fr) auto; gap: 6px 14px; align-items: center; padding: 9px 12px; cursor: pointer; list-style: none; }
+.wt-rrow > summary::-webkit-details-marker { display: none; }
+.wt-rtot { grid-column: 2; grid-row: 1; text-align: right; }
+.wt-rline { grid-column: 3; grid-row: 1; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; min-width: 0; overflow-wrap: anywhere; }
+.wt-rst { grid-column: 4; grid-row: 1; }
+.wt-rate { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; white-space: nowrap; }
+.wt-ric { display: inline-flex; align-items: center; height: 24px; padding: 0 6px; border-radius: 5px; color: #fff; font-size: var(--fs-note); line-height: 1; }
+.wt-ric.pachi { padding: 0 9px; border-radius: 12px; }
+.wt-ric.S20 { background: #e5484d; }
+.wt-ric.S5 { background: #f3c64a; color: var(--fg); }
+.wt-ric.S2 { background: #3b82f6; }
+.wt-ric.P4 { background: #2fb884; }
+.wt-ric.P1 { background: #a56cf0; }
+.wt-rraw { padding: 0 12px 10px; font-size: var(--fs-note); color: var(--fg-dim); line-height: 1.6; overflow-wrap: anywhere; }
+@media (max-width: 700px) {
+  .wt-rrow > summary { grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px 8px; padding: 10px 12px; }
+  .wt-rst { grid-column: 2; }
+  .wt-rtot { grid-column: 3; }
+  .wt-rline { grid-column: 1 / -1; grid-row: 2; }
+}
 
 .wt-news { margin-bottom: 10px; }
 .wt-title { margin-top: 6px; font-size: var(--fs-head); font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }

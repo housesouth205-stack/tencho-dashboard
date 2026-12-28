@@ -5,6 +5,7 @@
 // 調べものはWeb検索と画像の読み取りが要り、ダッシュボードの中では動かせない。画面は保存された結果を出すだけ。
 import { el, clear } from "../../util/dom.js";
 import { loadIndex, loadReport, staleness, STALE_DAYS } from "./data.js";
+import { parseRates, RATES } from "./rates.js";
 
 const SUBS = [["watch", "競合店の変化"], ["news", "業界ニュース"]];
 const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem("watch:" + k); localStorage.setItem("watch:" + k, v); } catch { return null; } };
@@ -128,26 +129,43 @@ function renderWatch(body, r) {
 
   const shops = arr(r.shops);
   if (shops.length) {
-    const rows = shops.map((s) => el("tr", {}, [
-      el("td", { class: "txt", text: s.shop || "" }),
-      el("td", { class: "txt", text: [s.rates, s.total].filter(Boolean).join(" / ") }),
-      el("td", { class: "txt" }, statusBadge(s.status)),
-      el("td", { class: "txt" }, link(s.checked_url, "P-WORLD等")),
-    ]));
     body.appendChild(el("div", { class: "wt-sec" }, [el("h2", { text: "店舗ごとの確認状況" }),
-      el("div", { class: "hint", text: "今回の調査時点の掲載情報。次回の比較の基準になります" }),
-      el("div", { class: "table-wrap" }, el("table", { class: "grid wt-table" }, [
-        el("thead", {}, el("tr", {}, ["店舗", "レート・台数（掲載）", "今回", "確認先"].map((t) => el("th", { class: "txt", text: t })))),
-        el("tbody", {}, rows)]))]));
+      el("div", { class: "hint", text: "今回の調査時点の掲載情報。次回の比較の基準になります。印の無い店は「確認できる変更情報なし」" }),
+      el("div", { class: "hint", text: "丸＝パチンコ、四角＝スロット。店を押すと掲載の書き方のまま読めます" }),
+      el("div", { class: "wt-rates" }, shops.map(rateRow))]));
   }
   notes(body, r);
 }
 
+// 1店ぶん。表にすると、いちばん長いレートの列がスマホの画面の外に切れて読めなかったので、店名の下に折り返して並べる
+function rateRow(s) {
+  const p = parseRates(s.rates, s.total);
+  const fmt = (n) => n.toLocaleString("ja-JP");
+  const line = el("div", { class: "wt-rline" }, p.ok
+    ? p.items.map((i) => el("span", { class: "wt-rate" }, [el("span", { class: `wt-ric ${i.key}${RATES[i.key].pachi ? " pachi" : ""}`, text: RATES[i.key].label }),
+      // 台数の記載が無いレートはアイコンだけ。0と書くと撤去に見える
+      i.count != null ? (i.about ? "約" : "") + fmt(i.count) : null]))
+    : el("span", { class: s.rates ? "" : "hint", text: s.rates || "レートの記載なし" }));
+  // 機種別に数えた合計が掲載の総台数と合わない店がある。黙っていると足し算が合わず、画面の誤りに見える
+  if (p.ok && p.sum != null && p.total != null && p.sum !== p.total) line.appendChild(el("span", { class: "hint", text: `内訳計 ${fmt(p.sum)}` }));
+  return el("details", { class: "wt-rrow" + (/^TOHO池袋/.test(s.shop || "") ? " me" : "") }, [
+    el("summary", {}, [
+      el("b", { class: "wt-rname", text: s.shop || "" }),
+      el("span", { class: "wt-rst" }, statusBadge(s.status)),
+      el("b", { class: "wt-rtot", text: p.totalText ? p.totalText + "台" : "—" }),
+      line]),
+    el("div", { class: "wt-rraw" }, [
+      el("div", { text: `掲載：${[s.rates, s.total].filter(Boolean).join(" / ") || "記載なし"}` }),
+      el("div", {}, ["確認先：", link(s.checked_url, "P-WORLD等") || "—"])]),
+  ]);
+}
+
+// ほとんどの店が「確認できる変更情報なし」なので、それは印を付けない（全部に付けると変化のある店が埋もれる）
 function statusBadge(s) {
   const t = String(s || "");
   if (/取得できず|失敗/.test(t)) return badge(t, "warn");
   if (/変更あり|変化あり/.test(t)) return badge(t, "info");
-  return el("span", { class: "hint", text: t || "—" });
+  return !t || t === "確認できる変更情報なし" ? null : el("span", { class: "hint", text: t });
 }
 
 function changeRow(c) {
